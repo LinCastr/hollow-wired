@@ -18,7 +18,18 @@ PanelWindow {
     property bool ready: false
     property real cardOpacity: 0.94
 
-    visible: true
+    // Só mapeada aberta (e durante a animação de saída). Sempre mapeada, a
+    // camada de tela inteira fechada gastava RAM no shell e composição no
+    // Hyprland a cada frame.
+    property bool _closing: false
+    visible: open || _closing
+    Connections {
+        target: stickyWindow
+        function onOpenChanged() {
+            if (!stickyWindow.open) { stickyWindow._closing = true; unmapTimer.restart(); }
+        }
+    }
+    Timer { id: unmapTimer; interval: 300; onTriggered: stickyWindow._closing = false }
     color: "transparent"
     focusable: true
 
