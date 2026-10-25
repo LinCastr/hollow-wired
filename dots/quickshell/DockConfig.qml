@@ -110,7 +110,10 @@ QtObject {
         const steam = clean.match(/^steam_app_(\d+)$/);
         if (steam) {
             const tag = "rungameid/" + steam[1];
-            const hit = apps.find(a => (a.execString || "").indexOf(tag) !== -1);
+            // Atalhos gerados por terceiros (SLSsteam) vêm com Icon=steam: o
+            // logo do Steam em todo jogo. Esses ficam de fora e o ícone sai do
+            // cache do Steam (o nome cai no título da janela).
+            const hit = apps.find(a => (a.execString || "").indexOf(tag) !== -1 && !/^steam$/i.test(a.icon));
             if (hit) return hit;
         }
         // Classe e StartupWMClass nem sempre batem na grafia: o Concord abre
