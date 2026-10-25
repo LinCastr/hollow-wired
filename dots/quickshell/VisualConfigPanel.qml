@@ -531,6 +531,7 @@ PanelWindow {
     property bool animAdvanced: false
     property int rounding: 8
     property int gapsIn: 6
+    property int gapsOut: 9
     property string animPreset: "smooth"
     property string wallTransition: "wipe"
     property int wallTransitionMs: 900
@@ -1001,6 +1002,7 @@ PanelWindow {
                     win.blurAdvanced = win.blurQuality === "manual";
                     if (d.rounding !== undefined) win.rounding = d.rounding;
                     if (d.gaps_in !== undefined) win.gapsIn = d.gaps_in;
+                    if (d.gaps_out !== undefined) win.gapsOut = d.gaps_out;
                     if (d.anim_preset !== undefined) win.animPreset = d.anim_preset;
                     if (d.wallpaper_transition !== undefined) win.wallTransition = d.wallpaper_transition;
                     if (d.wallpaper_transition_ms !== undefined) win.wallTransitionMs = d.wallpaper_transition_ms;
@@ -6500,6 +6502,16 @@ PanelWindow {
                                                 win.gapsIn = Math.round(newVal);
                                                 debounceTimer.exec(() => {
                                                     Quickshell.execDetached(["rice-hypr-prefs", "set", "gaps_in", String(win.gapsIn)]);
+                                                });
+                                            }
+                                        }
+                                        CfgSlider {
+                                            title: Theme.t("effects.gaps_out", "Espaço até a borda da tela")
+                                            minVal: 0; maxVal: 30; value: win.gapsOut; unit: " px"
+                                            onChanged: newVal => {
+                                                win.gapsOut = Math.round(newVal);
+                                                debounceTimer.exec(() => {
+                                                    Quickshell.execDetached(["rice-hypr-prefs", "set", "gaps_out", String(win.gapsOut)]);
                                                 });
                                             }
                                         }

@@ -200,6 +200,15 @@ local function prefStr(key, default)
     return txt:match('"' .. key .. '"%s*:%s*"([^"]*)"') or default
 end
 local blurQuality = prefStr("blur_quality", "padrao")
+
+-- Número salvo pelo painel (gaps, por exemplo).
+local function prefNum(key, default)
+    local f = io.open(home .. "/.config/hypr/user-prefs.json", "r")
+    if not f then return default end
+    local txt = f:read("*a")
+    f:close()
+    return tonumber(txt:match('"' .. key .. '"%s*:%s*(%-?[%d.]+)')) or default
+end
 -- size/passes custam GPU; xray = desfocar só o fundo (não reprocessa por
 -- janela) e ignore_opacity = false evita desfocar atrás do que é opaco.
 local function prefNum(key, default)
@@ -464,9 +473,16 @@ end)
 -----------------------------
 hl.config({
     general = {
-        gaps_in  = 4,
-        -- 8 em cima; nos outros lados 8 + 10 da moldura (Frame.qml)
-        gaps_out = { top = 8, right = 18, bottom = 18, left = 18 },
+        -- Lidos do user-prefs.json (painel → rice-hypr-prefs): fixos aqui,
+        -- toda recarga desfazia a escolha. gaps_out em cima; nos outros lados
+        -- gaps_out + 10 da moldura (Frame.qml), igual ao rice-hypr-prefs.
+        gaps_in  = prefNum("gaps_in", 4),
+        gaps_out = {
+            top    = prefNum("gaps_out", 8),
+            right  = prefNum("gaps_out", 8) + 10,
+            bottom = prefNum("gaps_out", 8) + 10,
+            left   = prefNum("gaps_out", 8) + 10,
+        },
 
         border_size = 2,
 

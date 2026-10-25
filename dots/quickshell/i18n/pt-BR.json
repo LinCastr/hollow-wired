@@ -2115,5 +2115,6 @@
   "mixer.tab_apps": "Apps",
   "mixer.default": "Padrão",
   "mixer.no_inputs": "Nenhuma entrada de áudio",
-  "wifi.wired": "Cabo"
+  "wifi.wired": "Cabo",
+  "effects.gaps_out": "Espaço até a borda da tela"
 }
