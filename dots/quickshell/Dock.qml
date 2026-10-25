@@ -701,8 +701,10 @@ PanelWindow {
                             onExited: dock.leavePop()
                             onClicked: mouse => {
                                 const it = trayIt.modelData;
-                                if (mouse.button === Qt.MiddleButton) it.secondaryActivate();
-                                else if (mouse.button === Qt.RightButton || it.onlyMenu) dock.showPop("tray", it, trayIt);
+                                // Botão direito fecha o app: o menu já abre no hover.
+                                if (mouse.button === Qt.RightButton) Quickshell.execDetached(["rice-tray-quit", it.id]);
+                                else if (mouse.button === Qt.MiddleButton) it.secondaryActivate();
+                                else if (it.onlyMenu) dock.showPop("tray", it, trayIt);
                                 else it.activate();
                             }
                             onWheel: w => trayIt.modelData.scroll(w.angleDelta.y, false)

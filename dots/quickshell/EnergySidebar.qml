@@ -730,11 +730,14 @@ PanelWindow {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                             onEntered: sidebar.showPop("tray", trayBtn, trayBtn.modelData)
                             onExited: sidebar.leavePop()
                             onClicked: mouse => {
-                                if (mouse.button === Qt.MiddleButton)
+                                // Botão direito fecha o app: o menu já abre no hover.
+                                if (mouse.button === Qt.RightButton)
+                                    Quickshell.execDetached(["rice-tray-quit", trayBtn.modelData.id]);
+                                else if (mouse.button === Qt.MiddleButton)
                                     trayBtn.modelData.secondaryActivate();
                                 else if (!trayBtn.modelData.onlyMenu)
                                     trayBtn.modelData.activate();
