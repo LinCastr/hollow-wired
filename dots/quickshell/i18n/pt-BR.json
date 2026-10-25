@@ -2116,5 +2116,11 @@
   "mixer.default": "Padrão",
   "mixer.no_inputs": "Nenhuma entrada de áudio",
   "wifi.wired": "Cabo",
-  "effects.gaps_out": "Espaço até a borda da tela"
+  "effects.gaps_out": "Espaço até a borda da tela",
+  "quicknotes.ln": "Ln",
+  "quicknotes.col": "Col",
+  "quicknotes.words": "palavras",
+  "quicknotes.hint": "Ctrl+F buscar · Alt+↑↓ mover linha · Ctrl+D selecionar igual · Ctrl+= zoom",
+  "quicknotes.find": "Buscar na nota",
+  "quicknotes.no_match": "nada"
 }

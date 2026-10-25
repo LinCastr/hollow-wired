@@ -2116,5 +2116,11 @@
   "mixer.default": "Default",
   "mixer.no_inputs": "No audio input",
   "wifi.wired": "Wired",
-  "effects.gaps_out": "Space to the screen edge"
+  "effects.gaps_out": "Space to the screen edge",
+  "quicknotes.ln": "Ln",
+  "quicknotes.col": "Col",
+  "quicknotes.words": "words",
+  "quicknotes.hint": "Ctrl+F find · Alt+↑↓ move line · Ctrl+D select match · Ctrl+= zoom",
+  "quicknotes.find": "Find in note",
+  "quicknotes.no_match": "none"
 }
