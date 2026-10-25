@@ -65,7 +65,9 @@ PanelWindow {
 
     WlrLayershell.namespace: "quickshell-bar"
     WlrLayershell.layer: launcherOpen ? WlrLayer.Overlay : WlrLayer.Top
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    // Teclado só com o popup do Wi-Fi aberto: sem isso o campo de senha
+    // mostrava o foco mas nenhuma tecla chegava.
+    WlrLayershell.keyboardFocus: bar.pop === "wifi" ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     readonly property int barH: Theme.waybarHeight
 
@@ -1875,7 +1877,36 @@ PanelWindow {
                             }
                         }
                     }
-                    
+
+                    // Cabo conectado: aparece junto das redes, não só no ícone.
+                    RowLayout {
+                        visible: bar.wiredDevice !== null
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 10
+                        Layout.rightMargin: 10
+                        Layout.preferredHeight: 32
+                        spacing: 8
+                        Text {
+                            text: Theme.icons.ethernet
+                            font.family: Theme.iconFontFamily
+                            font.pixelSize: 16
+                            color: Theme.primary
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: Theme.t("wifi.wired", "Cabo") + (bar.wiredDevice ? " · " + bar.wiredDevice.name : "")
+                            elide: Text.ElideRight
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                            color: Theme.textColor
+                        }
+                        PopText {
+                            text: Theme.t("cc.connected", "conectado")
+                            font.pixelSize: 11
+                        }
+                    }
+
                     WifiList {
                         Layout.fillWidth: true
                         device: bar.wifiDevice
@@ -1904,7 +1935,7 @@ PanelWindow {
                 bar.showPopNow("media", mediaMod);
                 return;
             }
-            const m = { audio: ctlMod, wifi: wifiMod, picker: pickMod, privacy: privMod, mixer: mixerMod }[kind];
+            const m = { audio: ctlMod, wifi: wifiMod, picker: pickMod, privacy: privMod, mixer: mixerMod, notifs: notifMod }[kind];
             if (m) bar.showPopNow(kind, m);
         }
         function hide(): void { bar.pop = ""; }

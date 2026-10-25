@@ -2114,5 +2114,6 @@
   "mixer.tab_in": "Inputs",
   "mixer.tab_apps": "Apps",
   "mixer.default": "Default",
-  "mixer.no_inputs": "No audio input"
+  "mixer.no_inputs": "No audio input",
+  "wifi.wired": "Wired"
 }

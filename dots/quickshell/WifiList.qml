@@ -85,6 +85,7 @@ ColumnLayout {
             id: row
             required property var modelData
             readonly property bool isOpen: wl.openNet === modelData
+            onIsOpenChanged: if (isOpen && !modelData.connected) Qt.callLater(() => psk.forceActiveFocus())
             readonly property bool busy: wl.pending === modelData || modelData.stateChanging
             Layout.fillWidth: true
             implicitHeight: 32 + (isOpen ? extra.implicitHeight + 8 : 0)
