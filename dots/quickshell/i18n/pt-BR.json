@@ -2270,5 +2270,15 @@
   "binds.press_combo": "Pressione a nova combinação de teclas",
   "binds.esc_cancel": "Aguardando teclas (até 12 s) · Esc cancela",
   "lockcfg.w_profile_desc": "Exibe seu avatar na tela de bloqueio e login. Suporta imagem ou GIF.",
-  "lockcfg.change_avatar": "Trocar foto"
+  "lockcfg.change_avatar": "Trocar foto",
+  "notif.otp_copied": "Código copiado!",
+  "notif.otp_copy": "Copiar código ",
+  "dock.control_center": "Central de controle",
+  "dock.control_center_tip": "Wi-Fi, Bluetooth, som e brilho",
+  "power.lowend_title": "Modo PC Fraco / Máxima Fluidez",
+  "power.lowend_desc": "Desliga desfoque (blur) e pausa vídeo de fundo para máxima responsividade em GPU integrada ou bateria.",
+  "power.lowend_on": "Modo leve",
+  "power.lowend_off": "Visual normal",
+  "power.lowend_on_toast": "Modo leve ativado (blur desligado e vídeo pausado)",
+  "power.lowend_off_toast": "Visual completo restaurado"
 }

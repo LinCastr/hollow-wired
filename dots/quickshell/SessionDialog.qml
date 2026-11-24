@@ -206,17 +206,20 @@ PanelWindow {
                                     Layout.preferredWidth: 54
                                     Layout.preferredHeight: 54
                                     Layout.alignment: Qt.AlignHCenter
-                                    radius: 27
+                                    radius: ShellCustomization.cardRadius
                                     color: isSelected
-                                        ? Theme.withAlpha(Theme.primary, 0.25)
-                                        : (btnArea.containsMouse ? Theme.withAlpha(Theme.tileHigh, 0.8) : Theme.withAlpha(Theme.tile, 0.6))
-                                    border.width: isSelected ? 2 : 1
-                                    border.color: isSelected
+                                        ? Theme.withAlpha(Theme.primary, 0.28)
+                                        : (btnArea.pressed ? Theme.withAlpha(Theme.primary, 0.22)
+                                           : (btnArea.containsMouse ? Theme.tileHigh : Theme.tile))
+                                    border.width: ShellCustomization.cardBorderW
+                                    border.color: isSelected || btnArea.containsMouse
                                         ? Theme.primary
-                                        : (btnArea.containsMouse ? Theme.withAlpha(Theme.textColor, 0.6) : Theme.withAlpha(Theme.outline, 0.35))
+                                        : Theme.withAlpha(Theme.primary, 0.35)
+                                    scale: btnArea.pressed ? 0.92 : (btnArea.containsMouse ? 1.06 : 1)
 
-                                    Behavior on color { ColorAnimation { duration: 120 } }
-                                    Behavior on border.color { ColorAnimation { duration: 120 } }
+                                    Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
+                                    Behavior on border.color { ColorAnimation { duration: Theme.ms(110) } }
+                                    Behavior on scale { NumberAnimation { duration: Theme.ms(100); easing.type: Easing.OutBack } }
 
                                     Text {
                                         anchors.centerIn: parent

@@ -466,13 +466,13 @@ PanelWindow {
             : Math.max(10, Math.round((notesWindow.height - height) / 2))
         width: Math.max(500, Math.min(notesWindow.width - 40, notesWindow.cardWidth))
         height: Math.max(340, Math.min(notesWindow.height - 40, notesWindow.cardHeight))
-        radius: 20
+        radius: ShellCustomization.cardRadius + 2
         color: Theme.mix(Theme.background, "#000000", 0.40)
-        border.color: Theme.withAlpha(Theme.primary, 0.35)
-        border.width: 1
+        border.color: Theme.withAlpha(Theme.primary, 0.55)
+        border.width: ShellCustomization.cardBorderW
         clip: true
 
-        scale: notesWindow.open ? 1 : 0.94
+        scale: notesWindow.open ? 1 : 0.96
         opacity: notesWindow.open ? 1 : 0
         visible: opacity > 0
 

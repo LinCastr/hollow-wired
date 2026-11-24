@@ -523,17 +523,17 @@ PanelWindow {
         anchors.centerIn: parent
         width: 660
         height: 560
-        radius: Theme.radius
+        radius: ShellCustomization.cardRadius + 2
         color: Theme.surface
-        border.color: Theme.withAlpha(Theme.outline, 0.35)
-        border.width: 1
+        border.color: Theme.withAlpha(Theme.primary, 0.55)
+        border.width: ShellCustomization.cardBorderW
 
-        scale: clipWindow.open ? 1 : 0.94
+        scale: clipWindow.open ? 1 : 0.96
         opacity: clipWindow.open ? 1 : 0
         visible: opacity > 0
 
-        Behavior on scale { NumberAnimation { duration: Theme.ms(250); easing.type: Easing.OutCubic } }
-        Behavior on opacity { NumberAnimation { duration: Theme.ms(200) } }
+        Behavior on scale { NumberAnimation { duration: Theme.ms(165); easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: Theme.ms(140) } }
 
         MouseArea {
             anchors.fill: parent

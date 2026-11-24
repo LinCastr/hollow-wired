@@ -80,8 +80,8 @@ PanelWindow {
         topLeftRadius: 22
         bottomLeftRadius: 22
         color: Theme.surface
-        border.width: 1
-        border.color: Theme.withAlpha(Theme.outline, 0.3)
+        border.width: ShellCustomization.cardBorderW
+        border.color: Theme.withAlpha(Theme.primary, 0.5)
         focus: true
 
         Keys.onEscapePressed: pm.open = false
@@ -133,13 +133,18 @@ PanelWindow {
                     readonly property bool isArmed: pm.armed === modelData.key
                     Layout.preferredWidth: card.btn
                     Layout.preferredHeight: card.btn
-                    radius: 18
+                    radius: ShellCustomization.cardRadius
                     color: isArmed ? Theme.critical
-                         : hot ? (modelData.key === "poweroff" ? Theme.withAlpha(Theme.critical, 0.3) : Theme.withAlpha(Theme.primary, 0.3))
+                         : hot ? (modelData.key === "poweroff" ? Theme.withAlpha(Theme.critical, 0.3) : Theme.withAlpha(Theme.primary, 0.28))
                          : Theme.tile
-                    Behavior on color { ColorAnimation { duration: Theme.ms(140) } }
-                    scale: area.pressed ? 0.93 : hot ? 1.05 : 1
-                    Behavior on scale { NumberAnimation { duration: Theme.ms(120); easing.type: Easing.OutCubic } }
+                    border.width: ShellCustomization.cardBorderW
+                    border.color: isArmed ? Theme.critical
+                         : hot ? (modelData.key === "poweroff" ? Theme.critical : Theme.primary)
+                         : Theme.withAlpha(Theme.primary, 0.3)
+                    Behavior on color { ColorAnimation { duration: Theme.ms(115) } }
+                    Behavior on border.color { ColorAnimation { duration: Theme.ms(115) } }
+                    scale: area.pressed ? 0.92 : hot ? 1.06 : 1
+                    Behavior on scale { NumberAnimation { duration: Theme.ms(110); easing.type: Easing.OutBack } }
 
                     // Entrada em sequência (de cima para baixo).
                     opacity: pm.open ? 1 : 0

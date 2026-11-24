@@ -140,12 +140,25 @@ Item {
             delegate: Rectangle {
                 id: card
                 required property var modelData
+                property bool expanded: false
                 width: list.width
-                implicitHeight: cardRow.implicitHeight + 20
-                radius: Theme.tileRadius
-                color: modelData.urgency === "critical" ? Theme.withAlpha(Theme.critical, 0.3) : Theme.tile
-                border.width: modelData.onScreen ? 1 : 0
-                border.color: Theme.primary
+                implicitHeight: cardRow.implicitHeight + 22
+                radius: ShellCustomization.cardRadius - 2
+                color: modelData.urgency === "critical" ? Theme.withAlpha(Theme.critical, 0.3)
+                     : (cardMa.containsMouse ? Theme.tileHigh : Theme.tile)
+                border.width: ShellCustomization.cardBorderW
+                border.color: modelData.onScreen || cardMa.containsMouse ? Theme.primary : Theme.withAlpha(Theme.primary, 0.32)
+                Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
+                Behavior on border.color { ColorAnimation { duration: Theme.ms(110) } }
+                Behavior on implicitHeight { NumberAnimation { duration: Theme.ms(150); easing.type: Easing.OutCubic } }
+
+                MouseArea {
+                    id: cardMa
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: card.expanded = !card.expanded
+                }
 
                 RowLayout {
                     id: cardRow
@@ -180,12 +193,14 @@ Item {
 
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 1
+                        spacing: 2
                         RowLayout {
                             Layout.fillWidth: true
                             Text {
                                 Layout.fillWidth: true
                                 text: card.modelData.summary || ""
+                                wrapMode: Text.WordWrap
+                                maximumLineCount: card.expanded ? 6 : 2
                                 elide: Text.ElideRight
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 13
@@ -204,7 +219,7 @@ Item {
                             visible: text !== ""
                             text: (card.modelData.body || "").replace(/<[^>]+>/g, "")
                             wrapMode: Text.Wrap
-                            maximumLineCount: 3
+                            maximumLineCount: card.expanded ? 30 : 5
                             elide: Text.ElideRight
                             font.family: Theme.fontFamily
                             font.pixelSize: 12

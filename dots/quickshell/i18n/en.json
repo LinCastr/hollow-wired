@@ -2270,5 +2270,15 @@
   "binds.press_combo": "Press the new key combination",
   "binds.esc_cancel": "Listening for keys (up to 12 s) · Esc cancels",
   "lockcfg.w_profile_desc": "Shows your avatar on the lock and login screen. Supports image or GIF.",
-  "lockcfg.change_avatar": "Change photo"
+  "lockcfg.change_avatar": "Change photo",
+  "notif.otp_copied": "Code copied!",
+  "notif.otp_copy": "Copy code ",
+  "dock.control_center": "Control Center",
+  "dock.control_center_tip": "Wi-Fi, Bluetooth, audio and brightness",
+  "power.lowend_title": "Low-End PC / Max Fluidity Mode",
+  "power.lowend_desc": "Disables blur and pauses background video for maximum responsiveness on iGPU or battery.",
+  "power.lowend_on": "Light mode",
+  "power.lowend_off": "Normal visuals",
+  "power.lowend_on_toast": "Light mode enabled (blur off & wallpaper video paused)",
+  "power.lowend_off_toast": "Full visuals restored"
 }

@@ -220,13 +220,24 @@ PanelWindow {
                     return im.startsWith("/") ? "file://" + im : im;
                 }
                 readonly property bool hasImage: imageSource !== ""
+                readonly property string otpCode: {
+                    const txt = ((modelData.summary || "") + " " + (modelData.body || "")).replace(/<[^>]+>/g, " ");
+                    if (!/(c[oó]digo|code|otp|token|pin|verific|login|acesso|auth|seguran|security|confirm|2fa)/i.test(txt)) return "";
+                    const m = txt.match(/\b(\d{4,8})\b/);
+                    return m ? m[1] : "";
+                }
+                property bool otpCopied: false
 
                 Layout.preferredWidth: 380
                 Layout.preferredHeight: contentCol.implicitHeight + 24
-                radius: Theme.tileRadius
-                color: modelData.urgency === 2 ? Theme.withAlpha(Theme.critical, 0.25) : Theme.tile
-                border.width: modelData.urgency === 2 ? 1.5 : 1
-                border.color: modelData.urgency === 2 ? Theme.critical : Theme.border
+                radius: ShellCustomization.cardRadius
+                color: modelData.urgency === 2 ? Theme.withAlpha(Theme.critical, 0.25)
+                     : (hoverArea.containsMouse ? Theme.tileHigh : Theme.tile)
+                border.width: ShellCustomization.cardBorderW
+                border.color: modelData.urgency === 2 ? Theme.critical
+                            : (hoverArea.containsMouse ? Theme.primary : Theme.withAlpha(Theme.primary, 0.45))
+                Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
+                Behavior on border.color { ColorAnimation { duration: Theme.ms(110) } }
 
                 // Arrastar para a direita dispensa (o layout controla o x, então
                 // o deslocamento vai num Translate).
@@ -400,7 +411,8 @@ PanelWindow {
                                 font.bold: true
                                 color: Theme.textColor
                                 elide: Text.ElideRight
-                                wrapMode: card.expanded ? Text.Wrap : Text.NoWrap
+                                wrapMode: Text.WordWrap
+                                maximumLineCount: card.expanded ? 6 : 2
                                 Layout.fillWidth: true
                                 visible: text.length > 0
                             }
@@ -412,7 +424,7 @@ PanelWindow {
                                 font.pixelSize: 12
                                 color: Theme.subtext
                                 wrapMode: Text.Wrap
-                                maximumLineCount: card.expanded ? 40 : 3
+                                maximumLineCount: card.expanded ? 40 : 6
                                 elide: Text.ElideRight
                                 textFormat: Text.StyledText
                                 Layout.fillWidth: true
@@ -484,6 +496,24 @@ PanelWindow {
                         }
                     }
 
+                    // Botão rápido de 1 clique para copiar código 2FA/OTP detectado
+                    UiButton {
+                        visible: card.otpCode !== ""
+                        Layout.fillWidth: true
+                        icon: card.otpCopied ? Theme.icons.check : Theme.icons.copy
+                        text: card.otpCopied
+                            ? Theme.t("notif.otp_copied", "Código copiado!")
+                            : Theme.t("notif.otp_copy", "Copiar código ") + card.otpCode
+                        variant: "primary"
+                        fontSize: 11
+                        hPad: 10
+                        vPad: 5
+                        onClicked: {
+                            Quickshell.execDetached(["wl-copy", card.otpCode]);
+                            card.otpCopied = true;
+                        }
+                    }
+
                     // Botões de Ação Interativos
                     RowLayout {
                         Layout.fillWidth: true
@@ -494,15 +524,22 @@ PanelWindow {
                             model: card.modelData.actions ? card.modelData.actions.filter(a => a.identifier !== "default") : []
 
                             delegate: Rectangle {
+                                id: actBtn
                                 required property var modelData
-                                Layout.preferredHeight: 26
+                                Layout.preferredHeight: 28
                                 Layout.fillWidth: true
-                                radius: 6
-                                color: actMouse.containsMouse ? Theme.tileHigh : Theme.withAlpha(Theme.tileHigh, 0.5)
+                                radius: ShellCustomization.controlRadius - 2
+                                color: actMouse.pressed ? Theme.withAlpha(Theme.primary, 0.25)
+                                     : (actMouse.containsMouse ? Theme.tileHigh : Theme.withAlpha(Theme.tileHigh, 0.55))
+                                border.width: 1
+                                border.color: actMouse.containsMouse ? Theme.primary : Theme.withAlpha(Theme.outline, 0.3)
+                                scale: actMouse.pressed ? ShellCustomization.pressScale : 1
+                                Behavior on color { ColorAnimation { duration: Theme.ms(100) } }
+                                Behavior on scale { NumberAnimation { duration: Theme.ms(85) } }
 
                                 Text {
                                     anchors.centerIn: parent
-                                    text: parent.modelData.text || parent.modelData.identifier
+                                    text: actBtn.modelData.text || actBtn.modelData.identifier
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 11
                                     font.bold: true
@@ -515,8 +552,8 @@ PanelWindow {
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
-                                        if (parent.modelData && typeof parent.modelData.invoke === "function") {
-                                            parent.modelData.invoke();
+                                        if (actBtn.modelData && typeof actBtn.modelData.invoke === "function") {
+                                            actBtn.modelData.invoke();
                                         }
                                         NotifService.dismissToast(card.modelData.id);
                                     }

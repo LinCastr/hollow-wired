@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# rice-greeter-sync — sincroniza com segurança o visual personalizado da tela
+# de bloqueio (LockView + LockConfig + ~/.config/hollow-wired/lock-config.json)
+# para o greeter do greetd (/etc/greetd/quickshell ou /usr/share/hollow-wired-greeter).
+#
+# NUNCA roda automaticamente: só execute com supervisão e após testar a tela de
+# bloqueio (Super + L) para garantir que o layout está legível.
+set -euo pipefail
+
+SRC_QS="$HOME/.config/quickshell"
+SRC_CFG="$HOME/.config/hollow-wired/lock-config.json"
+GREETER_DIR=""
+
+for d in /etc/greetd/quickshell /usr/share/hollow-wired/greeter /etc/greetd/hollow-wired; do
+    if [ -d "$d" ] && [ -f "$d/shell.qml" ]; then
+        GREETER_DIR="$d"
+        break
+    fi
+done
+
+if [ -z "$GREETER_DIR" ]; then
+    echo "Diretório do greeter Quickshell não encontrado em /etc/greetd."
+    echo "Verifique /etc/greetd/config.toml para confirmar qual greeter está ativo."
+    exit 1
+fi
+
+echo "Greeter detectado em: $GREETER_DIR"
+echo "Serão atualizados: LockView.qml, LockConfig.qml, qmldir e lock-config.json"
+read -r -p "Confirmar sincronização com sudo? [s/N] " ans
+if [[ ! "$ans" =~ ^[sSyY]$ ]]; then
+    echo "Cancelado."
+    exit 0
+fi
+
+sudo install -m 644 "$SRC_QS/LockView.qml" "$GREETER_DIR/LockView.qml"
+sudo install -m 644 "$SRC_QS/LockConfig.qml" "$GREETER_DIR/LockConfig.qml"
+if ! grep -q "LockConfig" "$GREETER_DIR/qmldir" 2>/dev/null; then
+    echo "singleton LockConfig 1.0 LockConfig.qml" | sudo tee -a "$GREETER_DIR/qmldir" >/dev/null
+fi
+if [ -f "$SRC_CFG" ]; then
+    sudo install -d -m 755 /var/lib/greeter/.config/hollow-wired
+    sudo install -m 644 "$SRC_CFG" /var/lib/greeter/.config/hollow-wired/lock-config.json
+    sudo chown -R greeter:greeter /var/lib/greeter/.config/hollow-wired 2>/dev/null || true
+fi
+
+echo "Sincronização concluída com sucesso."

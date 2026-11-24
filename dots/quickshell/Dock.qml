@@ -817,6 +817,75 @@ PanelWindow {
                     popKind: "power"
                     onActivated: dock.showPop("power", null, powerBtn)
                 }
+
+                // Modo Windows 11 / KDE: controles rápidos + relógio/data no canto
+                // direito da barra inferior, permitindo usar sem a barra superior.
+                Rectangle {
+                    visible: ShellLayout.dockFullWidth || ShellLayout.preset === "kde"
+                    Layout.leftMargin: 4
+                    Layout.rightMargin: 4
+                    implicitWidth: 1
+                    implicitHeight: 26
+                    color: Theme.withAlpha(dock.pal.outline, 0.45)
+                }
+                TrayBtn {
+                    visible: ShellLayout.dockFullWidth || ShellLayout.preset === "kde"
+                    icon: Theme.icons.tune
+                    tipTitle: Theme.t("dock.control_center", "Central de controle")
+                    tipText: Theme.t("dock.control_center_tip", "Wi-Fi, Bluetooth, som e brilho")
+                    tint: dock.pal.textColor
+                    onActivated: Quickshell.execDetached(["qs", "ipc", "call", "control", "toggle"])
+                }
+                Rectangle {
+                    id: dockClock
+                    visible: ShellLayout.dockFullWidth || ShellLayout.preset === "kde"
+                    property date now: new Date()
+                    Timer {
+                        interval: 15000
+                        running: dockClock.visible
+                        repeat: true
+                        triggeredOnStart: true
+                        onTriggered: dockClock.now = new Date()
+                    }
+                    implicitWidth: dockClockCol.implicitWidth + 16
+                    implicitHeight: 40
+                    radius: ShellCustomization.controlRadius
+                    color: dockClockMa.pressed ? Theme.withAlpha(dock.pal.primary, 0.28)
+                         : (dockClockMa.containsMouse ? dock.pal.tileHigh : "transparent")
+                    border.width: dockClockMa.containsMouse ? 1 : 0
+                    border.color: Theme.withAlpha(dock.pal.primary, 0.55)
+                    scale: dockClockMa.pressed ? ShellCustomization.pressScale : 1
+                    Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
+                    Behavior on scale { NumberAnimation { duration: Theme.ms(85) } }
+
+                    Column {
+                        id: dockClockCol
+                        anchors.centerIn: parent
+                        spacing: 0
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: Qt.formatDateTime(dockClock.now, "HH:mm")
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                            color: dock.pal.textColor
+                        }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: Qt.formatDateTime(dockClock.now, "dd/MM/yyyy")
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            color: dock.pal.subtext
+                        }
+                    }
+                    MouseArea {
+                        id: dockClockMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Quickshell.execDetached(["qs", "ipc", "call", "hub", "toggle"])
+                    }
+                }
             }
         }
 

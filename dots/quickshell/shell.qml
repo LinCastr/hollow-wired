@@ -10,6 +10,27 @@ ShellRoot {
     id: shellRoot
     readonly property bool hasFullscreen: (Hyprland.focusedWorkspace && Hyprland.focusedWorkspace.hasFullscreen) || false
     readonly property bool launcherOpen: launcher.open
+
+    // Auto-pause do Waywallen APENAS quando existe uma janela em tela cheia real
+    // (não pausa em janelas tiled/espaçadas nem em terminal transparente).
+    property bool _wwPausedByFs: false
+    Timer {
+        id: wwFsDebounce
+        interval: 450
+        onTriggered: {
+            const wantPause = shellRoot.hasFullscreen;
+            if (wantPause === shellRoot._wwPausedByFs) return;
+            shellRoot._wwPausedByFs = wantPause;
+            Quickshell.execDetached([
+                "busctl", "--user", "call",
+                "org.waywallen.waywallen.Daemon",
+                "/org/waywallen/waywallen/Daemon",
+                "org.waywallen.waywallen.Daemon1",
+                wantPause ? "Pause" : "Resume"
+            ]);
+        }
+    }
+    onHasFullscreenChanged: wwFsDebounce.restart()
     // Pollers de CPU/GPU/RAM/disco só rodam com o hub aberto ou quando o workspace ativo possui widget de stats.
     Binding {
         target: SysStats

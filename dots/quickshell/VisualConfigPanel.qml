@@ -4842,6 +4842,58 @@ PanelWindow {
                                 width: parent.width - 18   // faixa da barra de rolagem
                                 spacing: 16
 
+                                // Modo PC Fraco / Economia em 1 clique
+                                UiCard {
+                                    Layout.fillWidth: true
+                                    padding: 14
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 12
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 2
+                                            Text {
+                                                Layout.fillWidth: true
+                                                Layout.alignment: Qt.AlignLeft
+                                                text: Theme.t("power.lowend_title", "Modo PC Fraco / Máxima Fluidez")
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: 13
+                                                font.weight: Font.DemiBold
+                                                color: Theme.textColor
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                Layout.alignment: Qt.AlignLeft
+                                                text: Theme.t("power.lowend_desc", "Desliga desfoque (blur) e pausa vídeo de fundo para máxima responsividade em GPU integrada ou bateria.")
+                                                wrapMode: Text.WordWrap
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: 11
+                                                color: Theme.subtext
+                                            }
+                                        }
+
+                                        UiButton {
+                                            icon: Theme.icons.speed
+                                            text: Theme.t("power.lowend_on", "Modo leve")
+                                            variant: "primary"
+                                            onClicked: {
+                                                Quickshell.execDetached(["sh", "-c", "rice-blur-toggle off; busctl --user call org.waywallen.waywallen.Daemon /org/waywallen/waywallen/Daemon org.waywallen.waywallen.Daemon1 Pause 2>/dev/null || true"]);
+                                                win.showToast(Theme.t("power.lowend_on_toast", "Modo leve ativado (blur desligado e vídeo pausado)"));
+                                            }
+                                        }
+                                        UiButton {
+                                            icon: Theme.icons.restore
+                                            text: Theme.t("power.lowend_off", "Visual normal")
+                                            onClicked: {
+                                                Quickshell.execDetached(["sh", "-c", "rice-blur-toggle on; busctl --user call org.waywallen.waywallen.Daemon /org/waywallen/waywallen/Daemon org.waywallen.waywallen.Daemon1 Resume 2>/dev/null || true"]);
+                                                win.showToast(Theme.t("power.lowend_off_toast", "Visual completo restaurado"));
+                                            }
+                                        }
+                                    }
+                                }
+
                                 SectionHeader {
                                     title: Theme.t("power.section_profile", "Perfil de Desempenho & Energia")
                                     subtitle: Theme.t("power.section_profile_sub", "Ajusta o escalonamento do processador e limites térmicos do sistema")
@@ -7816,7 +7868,8 @@ PanelWindow {
                                                                         Image {
                                                                             Layout.preferredWidth: 24
                                                                             Layout.preferredHeight: 24
-                                                                            source: win.appIconSource(appItemRow.modelData.icon)
+                                                                            source: (win.open && win.currentTab === 12) ? win.appIconSource(appItemRow.modelData.icon) : ""
+                                                                            asynchronous: true
                                                                             fillMode: Image.PreserveAspectFit
                                                                         }
 
