@@ -1,14 +1,13 @@
 import QtQuick
 import "."
 
-// Cabos com física simulada (cordas Verlet leves) em camadas de profundidade:
-// - Plano de fundo (mode === "bg"): cabos pendurados entre "postes/prédios" fora
-//   da tela, em ângulos assimétricos (nunca 100% retos), com barriga natural de
-//   gravidade, vento suave e pulsos lentos de sinal.
-// - Plano da frente (mode === "eye"): cabos que se aproximam, conectam no contorno
-//   do olho central (tensão suave + pulsos de dados + faísca de encaixe) e depois
-//   se desconectam caindo naturalmente pela gravidade.
-// Roda apenas enquanto `running` for true (zero custo quando fechada).
+// Cabos com física Verlet suave formados por números e símbolos estilo Matrix/Wired:
+// - mode === "bg": cabos entre "postes/prédios" fora da tela em 2 planos de
+//   profundidade, levemente caídos (nunca retos demais nem caídos em excesso)
+//   com balanço calmo e parallax sutil.
+// - mode === "eye": 2 cabos superiores (esquerda e direita) que se aproximam
+//   lentamente e sem pulo até o olho central, fluem caracteres para dentro dele
+//   por vários segundos e depois se soltam descendo suavemente pela gravidade.
 Item {
     id: root
 
@@ -20,43 +19,57 @@ Item {
     property real eyeY: height / 2
     property real eyeHalfW: 76
     property real eyeHalfH: 32
-    property real mouseNormX: 0 // -0.5 .. 0.5 para efeito parallax de profundidade
+    property real mouseNormX: 0
     property real mouseNormY: 0
 
-    // Estado da simulação em JS puro (zero criação de QML items por nó)
+    readonly property string alphabet: "0123456789ABCDEFΔΞΨΩΣΦΛΓΘΠ#@$%&*+=<>/\\|~^≡≈"
+
     property var ropes: []
     property real simTime: 0
     property bool initialized: false
 
-    function _makeRope(x0, y0, x1, y1, segments, slack, depth, thickness, alpha, isEyeCable, eyeAngle) {
+    function _randGlyph() {
+        return root.alphabet.charAt(Math.floor(Math.random() * root.alphabet.length));
+    }
+
+    function _makeRope(x0, y0, x1, y1, segments, slack, depth, glyphPx, alpha, isEyeCable, eyeAngle) {
         const dx = x1 - x0, dy = y1 - y0;
-        const dist = Math.max(10, Math.sqrt(dx * dx + dy * dy));
+        const dist = Math.max(20, Math.sqrt(dx * dx + dy * dy));
         const segLen = (dist * slack) / segments;
         const pts = [];
         for (let i = 0; i <= segments; i++) {
             const t = i / segments;
-            const sag = Math.sin(t * Math.PI) * dist * (slack - 1.0) * 0.7;
+            // Barriga sutil e realista (nunca reta demais, nunca exagerada)
+            const sag = Math.sin(t * Math.PI) * dist * Math.max(0.03, (slack - 1.0)) * 0.55;
             const px = x0 + dx * t;
             const py = y0 + dy * t + sag;
             pts.push({ x: px, y: py, ox: px, oy: py });
         }
+        const glyphCount = Math.max(12, Math.floor(dist / (glyphPx * 1.15)));
+        const glyphs = [];
+        for (let g = 0; g < glyphCount; g++) glyphs.push(_randGlyph());
+
         return {
             pts: pts,
+            glyphs: glyphs,
+            glyphPx: glyphPx,
             segLen: segLen,
-            baseSegLen: segLen,
             x0: x0, y0: y0,
             x1: x1, y1: y1,
             depth: depth,
-            thickness: thickness,
             alpha: alpha,
             phase: Math.random() * Math.PI * 2,
-            windFreq: 0.55 + Math.random() * 0.55,
-            pulsePos: Math.random(),
-            pulseSpeed: 0.14 + Math.random() * 0.16,
+            windFreq: 0.32 + Math.random() * 0.25,
+            flowOffset: Math.random(),
+            flowSpeed: 0.045 + Math.random() * 0.04,
             isEye: !!isEyeCable,
             eyeAngle: eyeAngle || 0,
             state: "hanging", // hanging | reaching | connected | detaching
-            timer: 1.0 + Math.random() * 4.5,
+            timer: 2.0 + Math.random() * 4.0,
+            reachStartX: x0,
+            reachStartY: y0,
+            reachProgress: 0,
+            reachDur: 3.0,
             spark: 0,
             attachBlend: 0
         };
@@ -68,33 +81,42 @@ Item {
         const list = [];
 
         if (root.mode === "bg") {
-            // Camada distante (depth 0): postes altos e tortos lá atrás, bem finos e sutis
-            list.push(_makeRope(-40, h * 0.16, w + 40, h * 0.09, 14, 1.10, 0, 1.0, 0.20, false, 0));
-            list.push(_makeRope(-40, h * 0.24, w + 40, h * 0.36, 14, 1.14, 0, 1.1, 0.22, false, 0));
-            list.push(_makeRope(-40, h * 0.78, w + 40, h * 0.64, 14, 1.11, 0, 1.0, 0.18, false, 0));
-            list.push(_makeRope(w * 0.12, -30, w + 35, h * 0.44, 13, 1.13, 0, 0.95, 0.17, false, 0));
+            // Plano distante (depth 0): cabos altos entre postes fora da tela, meio caídos (slack 1.03–1.05)
+            list.push(_makeRope(-40, h * 0.14, w + 40, h * 0.08, 14, 1.035, 0, 9,  0.22, false, 0));
+            list.push(_makeRope(-40, h * 0.28, w + 40, h * 0.21, 14, 1.045, 0, 9,  0.24, false, 0));
+            list.push(_makeRope(-40, h * 0.84, w + 40, h * 0.76, 14, 1.035, 0, 9,  0.20, false, 0));
 
-            // Camada média (depth 1): cabos mais grossos e caídos em diagonal entre prédios fora da tela
-            list.push(_makeRope(-35, h * 0.08, w + 35, h * 0.27, 15, 1.16, 1, 1.65, 0.36, false, 0));
-            list.push(_makeRope(-35, h * 0.42, w + 35, h * 0.18, 15, 1.14, 1, 1.5, 0.32, false, 0));
-            list.push(_makeRope(-35, h * 0.68, w * 0.78, h + 30, 13, 1.15, 1, 1.55, 0.30, false, 0));
-            list.push(_makeRope(w * 0.24, h + 30, w + 35, h * 0.56, 13, 1.12, 1, 1.45, 0.28, false, 0));
+            // Plano médio (depth 1): cabos diagonais um pouco mais próximos, levemente mais caídos (slack 1.05–1.065)
+            list.push(_makeRope(-35, h * 0.06, w + 35, h * 0.23, 15, 1.055, 1, 11, 0.36, false, 0));
+            list.push(_makeRope(-35, h * 0.36, w + 35, h * 0.16, 15, 1.050, 1, 11, 0.32, false, 0));
+            list.push(_makeRope(-35, h * 0.90, w + 35, h * 0.80, 14, 1.045, 1, 10, 0.26, false, 0));
         } else {
-            // Cabos interativos do plano frontal (depth 2) que se ligam e desligam no olho central
+            // Apenas 2 cabos calmos e simétricos na metade superior (nunca cruzam as letras abaixo do olho)
             const specs = [
-                { x0: -30,      y0: h * 0.14, ang: Math.PI * 0.88, delay: 0.6 },
-                { x0: w + 30,   y0: h * 0.19, ang: Math.PI * 0.12, delay: 2.1 },
-                { x0: -30,      y0: h * 0.58, ang: Math.PI * 1.12, delay: 3.8 },
-                { x0: w + 30,   y0: h * 0.63, ang: -Math.PI * 0.12, delay: 5.2 }
+                { x0: -30,    y0: h * 0.15, ang: Math.PI * 0.92, state: "reaching", timer: 0.4 },
+                { x0: w + 30, y0: h * 0.19, ang: Math.PI * 0.08, state: "hanging",  timer: 5.5 }
             ];
             for (let i = 0; i < specs.length; i++) {
                 const sp = specs[i];
                 const tx = root.eyeX + Math.cos(sp.ang) * root.eyeHalfW;
                 const ty = root.eyeY + Math.sin(sp.ang) * root.eyeHalfH;
-                const r = _makeRope(sp.x0, sp.y0, tx, ty, 14, 1.24, 2, 1.9, 0.72, true, sp.ang);
-                r.timer = sp.delay;
-                // Começa o primeiro já se aproximando para o efeito aparecer rápido
-                r.state = i === 0 ? "reaching" : "hanging";
+                const r = _makeRope(sp.x0, sp.y0, tx, ty, 14, 1.065, 2, 12, 0.72, true, sp.ang);
+                // Posição inicial pendurada suave perto da lateral (não no meio do texto)
+                const hangX = sp.x0 < w / 2 ? w * 0.18 : w * 0.82;
+                const hangY = sp.y0 + h * 0.22;
+                for (let k = 1; k < r.pts.length; k++) {
+                    const t = k / (r.pts.length - 1);
+                    r.pts[k].x = sp.x0 + (hangX - sp.x0) * t;
+                    r.pts[k].y = sp.y0 + (hangY - sp.y0) * t + Math.sin(t * Math.PI) * 26;
+                    r.pts[k].ox = r.pts[k].x;
+                    r.pts[k].oy = r.pts[k].y;
+                }
+                r.state = sp.state;
+                r.timer = sp.timer;
+                r.reachStartX = r.pts[r.pts.length - 1].x;
+                r.reachStartY = r.pts[r.pts.length - 1].y;
+                r.reachProgress = 0;
+                r.reachDur = 3.2;
                 list.push(r);
             }
         }
@@ -113,7 +135,8 @@ Item {
         if (!list || list.length === 0) return;
 
         root.simTime += dt;
-        const grav = 380 * dt * dt;
+        // Gravidade contida + damping alto = caimento natural sem chacoalhar nem exagerar
+        const grav = 115 * dt * dt;
 
         for (let i = 0; i < list.length; i++) {
             const r = list[i];
@@ -121,15 +144,19 @@ Item {
             const n = pts.length;
             const last = n - 1;
 
-            // Parallax por profundidade
-            const pMul = r.depth === 0 ? 10 : (r.depth === 1 ? 22 : 34);
+            const pMul = r.depth === 0 ? 8 : (r.depth === 1 ? 16 : 22);
             const pxOff = root.mouseNormX * -pMul;
-            const pyOff = root.mouseNormY * -pMul * 0.65;
+            const pyOff = root.mouseNormY * -pMul * 0.55;
 
-            // Pulso de sinal viajando pelo cabo
-            r.pulsePos = (r.pulsePos + r.pulseSpeed * dt) % 1.0;
+            // Fluxo dos glifos estilo Matrix ao longo do cabo
+            const flowMul = r.isEye ? (r.state === "connected" ? 2.1 : 0.45) : 0.8;
+            r.flowOffset = (r.flowOffset + r.flowSpeed * flowMul * dt) % 1.0;
+            // Troca esporádica e sutil de 1 caractere (efeito vivo sem poluir)
+            if (Math.random() < 0.08) {
+                const idx = Math.floor(Math.random() * r.glyphs.length);
+                r.glyphs[idx] = _randGlyph();
+            }
 
-            // Máquina de estados dos cabos do olho
             let targetX = r.x1 + pxOff;
             let targetY = r.y1 + pyOff;
             let pinEnd = !r.isEye;
@@ -140,29 +167,45 @@ Item {
                 targetX = ex;
                 targetY = ey;
                 r.timer -= dt;
-                if (r.spark > 0) r.spark = Math.max(0, r.spark - dt * 2.4);
+                if (r.spark > 0) r.spark = Math.max(0, r.spark - dt * 1.4);
 
                 if (r.state === "hanging") {
-                    r.attachBlend = Math.max(0, r.attachBlend - dt * 2.5);
+                    r.attachBlend = Math.max(0, r.attachBlend - dt * 0.8);
+                    // Limita altura máxima da ponta pendurada para não invadir a zona das letras
+                    const maxHangY = root.eyeY + root.eyeHalfH + 34;
+                    if (pts[last].y > maxHangY) {
+                        pts[last].y = maxHangY;
+                        pts[last].oy = maxHangY;
+                    }
                     if (r.timer <= 0) {
                         r.state = "reaching";
-                        r.timer = 1.6 + Math.random() * 0.8;
+                        r.reachStartX = pts[last].x;
+                        r.reachStartY = pts[last].y;
+                        r.reachProgress = 0;
+                        r.reachDur = 2.8 + Math.random() * 0.9;
                     }
                 } else if (r.state === "reaching") {
-                    const tip = pts[last];
-                    const ddx = ex - tip.x, ddy = ey - tip.y;
-                    const dist = Math.sqrt(ddx * ddx + ddy * ddy);
-                    // Força suave puxando a ponta até o encaixe no olho
-                    const pull = Math.min(1, dt * 4.5);
-                    tip.x += ddx * pull;
-                    tip.y += ddy * pull;
-                    tip.ox = tip.x - ddx * pull * 0.35;
-                    tip.oy = tip.y - ddy * pull * 0.35;
-                    r.attachBlend = Math.min(1, r.attachBlend + dt * 1.4);
-                    if (dist < 10 || r.timer <= 0) {
+                    // Interpolação cúbica suave (zero pulo, zero teleporte!)
+                    r.reachProgress = Math.min(1, r.reachProgress + dt / r.reachDur);
+                    const t = r.reachProgress;
+                    const ease = t * t * (3 - 2 * t); // smoothstep
+                    // Arco sutil para cima enquanto alcança o olho
+                    const arcY = -Math.sin(t * Math.PI) * 18;
+                    const nx = r.reachStartX + (ex - r.reachStartX) * ease;
+                    const ny = r.reachStartY + (ey - r.reachStartY) * ease + arcY;
+                    pts[last].x = nx;
+                    pts[last].y = ny;
+                    pts[last].ox = nx;
+                    pts[last].oy = ny;
+                    pinEnd = true;
+                    targetX = nx;
+                    targetY = ny;
+                    r.attachBlend = ease;
+
+                    if (r.reachProgress >= 1) {
                         r.state = "connected";
-                        r.timer = 4.5 + Math.random() * 5.0;
-                        r.spark = 1.0;
+                        r.timer = 9.0 + Math.random() * 6.0;
+                        r.spark = 0.85;
                         r.attachBlend = 1.0;
                     }
                 } else if (r.state === "connected") {
@@ -170,38 +213,38 @@ Item {
                     r.attachBlend = 1.0;
                     if (r.timer <= 0) {
                         r.state = "detaching";
-                        r.timer = 0.35;
-                        r.spark = 0.7;
-                        // Pequeno impulso para fora ao desconectar
-                        const tip = pts[last];
-                        tip.ox = tip.x - (r.x0 < root.width / 2 ? -6 : 6);
-                        tip.oy = tip.y + 4;
+                        r.timer = 0.8;
+                        r.spark = 0.45;
+                        // Zera velocidade ao soltar para cair devagar e naturalmente (zero chicote!)
+                        for (let k = 1; k < n; k++) {
+                            pts[k].ox = pts[k].x;
+                            pts[k].oy = pts[k].y;
+                        }
                     }
                 } else if (r.state === "detaching") {
-                    r.attachBlend = Math.max(0, r.attachBlend - dt * 3.0);
+                    r.attachBlend = Math.max(0, r.attachBlend - dt * 1.1);
                     if (r.timer <= 0) {
                         r.state = "hanging";
-                        r.timer = 3.2 + Math.random() * 4.5;
+                        r.timer = 6.5 + Math.random() * 5.5;
                     }
                 }
             }
 
-            // Integração Verlet nos nós internos (e na ponta livre se solto)
-            const wind = Math.sin(root.simTime * r.windFreq + r.phase) * (r.depth === 0 ? 18 : 30) * dt * dt
-                       + Math.cos(root.simTime * (r.windFreq * 1.7) + r.phase) * 10 * dt * dt;
+            // Integração Verlet muito bem amortecida (movimento lento e orgânico)
+            const wind = Math.sin(root.simTime * r.windFreq + r.phase) * (r.depth === 0 ? 7 : 12) * dt * dt;
+            const damping = r.isEye ? 0.925 : 0.945;
 
             for (let k = 1; k < n; k++) {
                 if (k === last && pinEnd) continue;
                 const p = pts[k];
-                const vx = (p.x - p.ox) * 0.975;
-                const vy = (p.y - p.oy) * 0.975;
+                const vx = (p.x - p.ox) * damping;
+                const vy = (p.y - p.oy) * damping;
                 p.ox = p.x;
                 p.oy = p.y;
-                p.x += vx + wind * (0.4 + 0.6 * (k / last));
+                p.x += vx + wind * (0.3 + 0.7 * (k / last));
                 p.y += vy + grav;
             }
 
-            // Âncora inicial presa no "poste" fora da tela
             pts[0].x = r.x0 + pxOff;
             pts[0].y = r.y0 + pyOff;
             if (pinEnd) {
@@ -209,9 +252,9 @@ Item {
                 pts[last].y = targetY;
             }
 
-            // Restrição de comprimento (4 iterações: leve e firme)
+            // Restrição de comprimento (5 iterações para manter o cabo firme e sem elástico)
             const sl = r.segLen;
-            for (let it = 0; it < 4; it++) {
+            for (let it = 0; it < 5; it++) {
                 pts[0].x = r.x0 + pxOff;
                 pts[0].y = r.y0 + pyOff;
                 if (pinEnd) {
@@ -241,11 +284,11 @@ Item {
     }
 
     Timer {
-        interval: 30 // ~33 fps: movimento físico bem fluido e muito leve em CPU
+        interval: 33 // ~30 fps estável e muito leve
         running: root.running && root.visible
         repeat: true
         onTriggered: {
-            root.stepPhysics(0.03);
+            root.stepPhysics(0.033);
             canvas.requestPaint();
         }
     }
@@ -259,15 +302,18 @@ Item {
             const list = root.ropes;
             if (!list || list.length === 0) return;
 
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+
             for (let i = 0; i < list.length; i++) {
                 const r = list[i];
                 const pts = r.pts;
                 if (pts.length < 3) continue;
 
-                const baseCol = r.isEye && r.state === "connected" ? root.linkColor : root.accent;
-                const a = r.isEye ? (0.34 + 0.48 * r.attachBlend) : r.alpha;
+                const baseCol = r.isEye && r.attachBlend > 0.5 ? root.linkColor : root.accent;
+                const a = r.isEye ? (0.38 + 0.44 * r.attachBlend) : r.alpha;
 
-                // Desenho suave da corda por curvas quadráticas passando nos pontos médios
+                // 1. Fio-guia bem fino ligando os caracteres (dá leitura imediata de cabo)
                 ctx.beginPath();
                 ctx.moveTo(pts[0].x, pts[0].y);
                 for (let k = 1; k < pts.length - 1; k++) {
@@ -277,47 +323,58 @@ Item {
                 }
                 const lastPt = pts[pts.length - 1];
                 ctx.lineTo(lastPt.x, lastPt.y);
-
-                // Sombra sutil nos cabos mais próximos para sensação de profundidade
-                if (r.depth >= 1) {
-                    ctx.lineWidth = r.thickness + 2.4;
-                    ctx.strokeStyle = Qt.rgba(0, 0, 0, r.depth === 2 ? 0.35 : 0.22);
-                    ctx.lineCap = "round";
-                    ctx.stroke();
-                }
-
-                ctx.lineWidth = r.thickness;
-                ctx.strokeStyle = Qt.rgba(baseCol.r, baseCol.g, baseCol.b, a);
-                ctx.lineCap = "round";
+                ctx.lineWidth = r.depth === 0 ? 0.7 : (r.depth === 1 ? 0.9 : 1.15);
+                ctx.strokeStyle = Qt.rgba(baseCol.r, baseCol.g, baseCol.b, a * 0.34);
                 ctx.stroke();
 
-                // Pulso luminoso correndo pelo cabo (mais visível quando conectado ao olho)
-                if (!r.isEye || r.state === "connected") {
-                    const idxF = r.pulsePos * (pts.length - 1);
-                    const idx0 = Math.floor(idxF);
-                    const idx1 = Math.min(pts.length - 1, idx0 + 1);
-                    const frac = idxF - idx0;
-                    const px = pts[idx0].x + (pts[idx1].x - pts[idx0].x) * frac;
-                    const py = pts[idx0].y + (pts[idx1].y - pts[idx0].y) * frac;
-                    ctx.beginPath();
-                    ctx.arc(px, py, r.isEye ? 2.8 : (r.depth === 1 ? 1.8 : 1.2), 0, Math.PI * 2);
-                    ctx.fillStyle = Qt.rgba(baseCol.r, baseCol.g, baseCol.b, r.isEye ? 0.92 : a * 1.6);
-                    ctx.fill();
+                // 2. Comprimento acumulado para distribuir os glifos estilo Matrix igualmente ao longo da corda
+                const cum = [0];
+                let totalLen = 0;
+                for (let k = 1; k < pts.length; k++) {
+                    const dx = pts[k].x - pts[k - 1].x;
+                    const dy = pts[k].y - pts[k - 1].y;
+                    totalLen += Math.sqrt(dx * dx + dy * dy);
+                    cum.push(totalLen);
+                }
+                if (totalLen < 10) continue;
+
+                ctx.font = r.glyphPx + "px \"" + Theme.monoFamily + "\"";
+                const gCount = r.glyphs.length;
+                for (let g = 0; g < gCount; g++) {
+                    // Posição normalizada que flui devagar ao longo do cabo
+                    let u = (g / gCount + r.flowOffset) % 1.0;
+                    const sTarget = u * totalLen;
+                    let seg = 0;
+                    while (seg < cum.length - 2 && cum[seg + 1] < sTarget) seg++;
+                    const segD = Math.max(0.001, cum[seg + 1] - cum[seg]);
+                    const localT = (sTarget - cum[seg]) / segD;
+                    const gx = pts[seg].x + (pts[seg + 1].x - pts[seg].x) * localT;
+                    const gy = pts[seg].y + (pts[seg + 1].y - pts[seg].y) * localT;
+
+                    // Fade suave nas pontas e destaque leve no "pulso" de dados
+                    const edgeFade = Math.min(1, u * 10, (1 - u) * 10);
+                    const pulseDist = Math.abs(u - ((r.flowOffset * 2.3) % 1.0));
+                    const boost = pulseDist < 0.08 ? (1 - pulseDist / 0.08) * 0.45 : 0;
+                    const ga = Math.min(0.95, (a * 0.85 + boost) * edgeFade);
+                    if (ga < 0.04) continue;
+
+                    ctx.fillStyle = Qt.rgba(baseCol.r, baseCol.g, baseCol.b, ga);
+                    ctx.fillText(r.glyphs[g], gx, gy);
                 }
 
-                // Ponta/conector do cabo frontal e faísca ao conectar/desconectar do olho
+                // 3. Conector suave e anel discreto ao encaixar no olho
                 if (r.isEye) {
                     ctx.beginPath();
-                    ctx.arc(lastPt.x, lastPt.y, r.state === "connected" ? 3.5 : 2.6, 0, Math.PI * 2);
-                    ctx.fillStyle = Qt.rgba(baseCol.r, baseCol.g, baseCol.b, 0.9);
+                    ctx.arc(lastPt.x, lastPt.y, r.state === "connected" ? 3.0 : 2.2, 0, Math.PI * 2);
+                    ctx.fillStyle = Qt.rgba(baseCol.r, baseCol.g, baseCol.b, 0.85);
                     ctx.fill();
 
-                    if (r.spark > 0.05) {
-                        const sr = 6 + (1 - r.spark) * 16;
+                    if (r.spark > 0.04) {
+                        const sr = 5 + (1 - r.spark) * 14;
                         ctx.beginPath();
                         ctx.arc(lastPt.x, lastPt.y, sr, 0, Math.PI * 2);
-                        ctx.lineWidth = 1.4;
-                        ctx.strokeStyle = Qt.rgba(baseCol.r, baseCol.g, baseCol.b, r.spark * 0.85);
+                        ctx.lineWidth = 1.2;
+                        ctx.strokeStyle = Qt.rgba(baseCol.r, baseCol.g, baseCol.b, r.spark * 0.7);
                         ctx.stroke();
                     }
                 }

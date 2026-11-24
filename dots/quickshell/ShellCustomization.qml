@@ -8,27 +8,25 @@ QtObject {
     id: root
 
     property var config: ({
-        uiStyle: "modern", // modern (DarkShadow/Serpentinum) | wired (técnico) | pop (tátil SekaiPop)
+        uiStyle: "pop", // estilo padrão tátil do rice (bordas marcadas + feedback físico)
         hub: { style: "glass", scale: 1.0, opacity: 0.85, accent: "" },
         sidebar: { style: "glass", scale: 1.0, opacity: 0.85, accent: "" },
         dock: { style: "glass", scale: 1.0, opacity: 0.85, accent: "" }
     })
 
-    // Tokens globais do estilo visual escolhido nas Configurações.
-    readonly property string uiStyle: (config && (config.uiStyle === "wired" || config.uiStyle === "pop" || config.uiStyle === "modern"))
-        ? config.uiStyle : "modern"
-    readonly property bool isPop: uiStyle === "pop"
-    readonly property bool isWired: uiStyle === "wired"
-    readonly property bool isModern: uiStyle === "modern"
-    readonly property int cardRadius: isWired ? 8 : (isPop ? 14 : 16)
-    readonly property int controlRadius: isWired ? 6 : (isPop ? 10 : 12)
-    readonly property int cardBorderW: isPop ? 2 : 1
-    readonly property real pressScale: isPop ? 0.955 : (isWired ? 0.985 : 0.97)
-    readonly property int animMs: isWired ? 100 : (isPop ? 145 : 125)
+    // Tokens globais do estilo visual padrão do rice (tátil, bordas nítidas e resposta física).
+    readonly property string uiStyle: "pop"
+    readonly property bool isPop: true
+    readonly property bool isWired: false
+    readonly property bool isModern: false
+    readonly property int cardRadius: 14
+    readonly property int controlRadius: 10
+    readonly property int cardBorderW: 2
+    readonly property real pressScale: 0.96
+    readonly property int animMs: 135
 
     function setUiStyle(st) {
-        if (st !== "modern" && st !== "wired" && st !== "pop") return;
-        const next = Object.assign({}, config, { uiStyle: st });
+        const next = Object.assign({}, config, { uiStyle: "pop" });
         config = next;
         save();
     }

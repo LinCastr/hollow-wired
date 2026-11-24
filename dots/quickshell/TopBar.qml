@@ -33,6 +33,8 @@ PanelWindow {
     // luz noturna, café, GPU) moram nela; ligada no shell.qml.
     property var energy: null
     property bool recording: false
+    property bool hubOpen: false
+    property bool controlOpen: false
     signal stopRecording()
 
     // Com a barra vertical ligada, esta some por completo.
@@ -359,9 +361,13 @@ PanelWindow {
         readonly property bool inCatalog: ShellLayout.barCatalogCurrent.includes(mod.editKey)
         // Deixa cliques chegarem aos filhos (ícones da bandeja) fora do modo edição.
         property bool passClicks: false
+        property bool activeState: false
+        readonly property bool isLit: (mod.kind !== "" && bar.pop === mod.kind) || mod.activeState
         opacity: mod.editKey !== "" && !mod.inCatalog && !ShellLayout.barModule(mod.editKey) ? 0.35 : 1
-        border.width: mod.editable ? 1 : 0
-        border.color: Theme.withAlpha(Theme.primary, 0.7)
+        border.width: mod.editable ? 1 : (mod.isLit || modArea.containsMouse ? 1 : 0)
+        border.color: mod.editable
+            ? Theme.withAlpha(Theme.primary, 0.7)
+            : (mod.isLit ? Theme.withAlpha(Theme.primary, 0.65) : Theme.withAlpha(Theme.primary, 0.38))
         default property alias content: modRow.data
         signal clicked()
         signal hoverIn()
@@ -372,8 +378,15 @@ PanelWindow {
         implicitWidth: modRow.implicitWidth + 18
         implicitHeight: bar.barH - 8
         radius: height / 2
-        color: modArea.containsMouse || bar.pop === kind ? Theme.tileHigh : "transparent"
-        Behavior on color { ColorAnimation { duration: Theme.ms(140) } }
+        color: modArea.pressed
+            ? Theme.withAlpha(Theme.primary, 0.28)
+            : (mod.isLit
+               ? Theme.withAlpha(Theme.primary, modArea.containsMouse ? 0.28 : 0.2)
+               : (modArea.containsMouse ? Theme.tileHigh : "transparent"))
+        scale: modArea.pressed && !mod.dragging ? 0.95 : 1
+        Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
+        Behavior on border.color { ColorAnimation { duration: Theme.ms(110) } }
+        Behavior on scale { NumberAnimation { duration: Theme.ms(85); easing.type: Easing.OutCubic } }
 
         RowLayout {
             id: modRow
@@ -884,6 +897,7 @@ PanelWindow {
                 id: clockMod
                 kind: ""
                 editKey: "clock"
+                activeState: bar.hubOpen
                 visible: ShellLayout.barHas("clock")
                 onClicked: bar.clockClicked()
 
@@ -1089,6 +1103,7 @@ PanelWindow {
                     id: ctlMod
                     kind: ""
                     editKey: "control"
+                    activeState: bar.controlOpen
                     visible: ShellLayout.barHas("control")
                     onClicked: bar.controlClicked()
                     onHoverIn: bar.controlHovered(true)

@@ -472,7 +472,8 @@ Item {
                             Item { Layout.fillHeight: true }
 
                             Text {
-                                Layout.alignment: Qt.AlignHCenter
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
                                 text: Qt.formatDateTime(root.now, "HH")
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 32
@@ -491,7 +492,8 @@ Item {
                                 }
                             }
                             Text {
-                                Layout.alignment: Qt.AlignHCenter
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
                                 text: Qt.formatDateTime(root.now, "mm")
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 32
@@ -499,7 +501,8 @@ Item {
                                 color: Theme.primary
                             }
                             Text {
-                                Layout.alignment: Qt.AlignHCenter
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
                                 Layout.topMargin: 4
                                 text: root.dayNames[root.now.getDay()].slice(0, 3) + ", " + root.now.getDate()
                                 font.family: Theme.fontFamily
@@ -937,7 +940,10 @@ Item {
             }
 
             ColumnLayout {
-                anchors.centerIn: parent
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.margins: 16
+                anchors.verticalCenter: parent.verticalCenter
                 visible: root.player === null
                 spacing: 10
 
@@ -959,10 +965,12 @@ Item {
                 }
 
                 ColumnLayout {
-                    Layout.alignment: Qt.AlignHCenter
-                    spacing: 2
+                    Layout.fillWidth: true
+                    spacing: 4
                     Text {
-                        Layout.alignment: Qt.AlignHCenter
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
                         text: Theme.t("media.no_media", "Nenhuma mídia ativa")
                         font.family: Theme.fontFamily
                         font.pixelSize: 12
@@ -970,7 +978,9 @@ Item {
                         color: Theme.textColor
                     }
                     Text {
-                        Layout.alignment: Qt.AlignHCenter
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
                         text: Theme.t("media.no_media_sub", "Player ocioso")
                         font.family: Theme.fontFamily
                         font.pixelSize: 10

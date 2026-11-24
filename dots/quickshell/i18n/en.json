@@ -2268,5 +2268,7 @@
   "binds.change_btn": "Change",
   "binds.none_found": "No shortcuts matched your search.",
   "binds.press_combo": "Press the new key combination",
-  "binds.esc_cancel": "Listening for keys (up to 12 s) · Esc cancels"
+  "binds.esc_cancel": "Listening for keys (up to 12 s) · Esc cancels",
+  "lockcfg.w_profile_desc": "Shows your avatar on the lock and login screen. Supports image or GIF.",
+  "lockcfg.change_avatar": "Change photo"
 }

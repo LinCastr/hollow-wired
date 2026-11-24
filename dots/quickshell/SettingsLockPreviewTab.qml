@@ -120,14 +120,22 @@ Flickable {
     Process {
         id: avatarProbe
         running: root.visible
-        command: ["sh", "-c", "for f in \"$HOME/.face\" \"$HOME/.face.icon\" \"$HOME/.config/hollow-wired/avatar.png\" \"$HOME/.config/hollow-wired/avatar.jpg\" \"$HOME/.config/hollow-wired/avatar.gif\"; do [ -f \"$f\" ] && echo \"$f\" && exit 0; done"]
+        command: ["sh", "-c", "for f in \"$HOME/.face.webp\" \"$HOME/.face.gif\" \"$HOME/.face\" \"$HOME/.face.icon\" \"$HOME/.config/hollow-wired/avatar.png\" \"$HOME/.config/hollow-wired/avatar.jpg\" \"$HOME/.config/hollow-wired/avatar.gif\"; do [ -f \"$f\" ] && echo \"$f\" && exit 0; done"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const p = text.trim();
-                previewCtl.avatar = p;
-                previewCtl.avatarIsGif = p.toLowerCase().endsWith(".gif");
+                previewCtl.avatar = "";
+                Qt.callLater(() => {
+                    previewCtl.avatar = p;
+                    previewCtl.avatarIsGif = p.toLowerCase().endsWith(".gif");
+                });
             }
         }
+    }
+    Process {
+        id: setAvatarProc
+        command: ["rice-set-avatar"]
+        onExited: avatarProbe.running = true
     }
 
     // Helper slider compacto inline para controles numéricos
@@ -573,9 +581,23 @@ Flickable {
                 }
                 UiOptionRow {
                     title: Theme.t("lockcfg.w_profile", "Foto de perfil do usuário")
-                    clickable: true
-                    onClicked: LockConfig.set("showProfile", !LockConfig.showProfile)
-                    UiToggle { checked: LockConfig.showProfile; onToggled: v => LockConfig.set("showProfile", v) }
+                    desc: Theme.t("lockcfg.w_profile_desc", "Exibe seu avatar na tela de bloqueio e login. Suporta imagem ou GIF.")
+                    Row {
+                        spacing: 8
+                        UiButton {
+                            icon: Theme.icons.account
+                            text: Theme.t("lockcfg.change_avatar", "Trocar foto")
+                            fontSize: 11
+                            hPad: 10
+                            vPad: 5
+                            onClicked: if (!setAvatarProc.running) setAvatarProc.running = true
+                        }
+                        UiToggle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            checked: LockConfig.showProfile
+                            onToggled: v => LockConfig.set("showProfile", v)
+                        }
+                    }
                 }
                 UiOptionRow {
                     title: Theme.t("lockcfg.w_weather", "Cartão de clima")

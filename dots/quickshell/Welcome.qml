@@ -780,7 +780,7 @@ PanelWindow {
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 34
-                    z: 1
+                    z: 3
                     spacing: 0
 
                     Item { Layout.fillHeight: true }
@@ -878,10 +878,10 @@ PanelWindow {
                     Item { Layout.fillHeight: true }
                 }
 
-                    // Cabos físicos frontais que se conectam e desconectam no olho central
+                    // Cabos físicos de caracteres (z: 1, atrás das letras/botão em z: 3)
                     PhysicsCables {
                         anchors.fill: parent
-                        z: 2
+                        z: 1
                         mode: "eye"
                         accent: welcomeWindow.uvPrimary
                         linkColor: eyeMark.stateColor
@@ -894,13 +894,13 @@ PanelWindow {
                         mouseNormY: heroPage.mouseNormY
                     }
 
-                    // Plano da frente da chuva: passa por cima do olho.
+                    // Plano da frente da chuva: sutil e sem cobrir o texto.
                     WiredRain {
                         accent: welcomeWindow.uvPrimary
                         anchors.fill: parent
-                        z: 2
+                        z: 1
                         planes: [2]
-                        perPlane: 5
+                        perPlane: 4
                         running: heroPage.live
                         connects: true
                         eyeX: heroPage.eyeX

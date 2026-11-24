@@ -2268,5 +2268,7 @@
   "binds.change_btn": "Trocar",
   "binds.none_found": "Nenhum atalho encontrado para essa busca.",
   "binds.press_combo": "Pressione a nova combinação de teclas",
-  "binds.esc_cancel": "Aguardando teclas (até 12 s) · Esc cancela"
+  "binds.esc_cancel": "Aguardando teclas (até 12 s) · Esc cancela",
+  "lockcfg.w_profile_desc": "Exibe seu avatar na tela de bloqueio e login. Suporta imagem ou GIF.",
+  "lockcfg.change_avatar": "Trocar foto"
 }

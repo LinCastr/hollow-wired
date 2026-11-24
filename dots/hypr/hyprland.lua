@@ -721,7 +721,9 @@ hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("quickshell ipc call notif open"))
 hl.bind(mainMod .. " + SHIFT + N", hl.dsp.exec_cmd("quickshell ipc call notif toggleDnd"))
 hl.bind(mainMod .. " + SHIFT + V", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + R", hl.dsp.global("quickshell:launcher"))
-hl.bind(mainMod .. " + SUPER_L", hl.dsp.global("quickshell:launcher"), { release = true })
+-- Tecla Super sozinha no release não dispara onPressed do GlobalShortcut:
+-- usa exec_cmd(menu) diretamente para abrir/fechar o launcher com confiabilidade.
+hl.bind(mainMod .. " + SUPER_L", hl.dsp.exec_cmd(menu), { release = true })
 -- Super + P: modo das telas (só notebook, duplicar, estender, só a externa),
 -- como o Win + P. O pseudo-tiling que morava aqui foi para Super + Shift + P.
 hl.bind(mainMod .. " + P", hl.dsp.exec_cmd("quickshell ipc call displaymode toggle"))

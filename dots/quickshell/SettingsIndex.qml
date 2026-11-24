@@ -122,8 +122,7 @@ Singleton {
     // Catálogo de opções individuais para busca inteligente por palavra-chave
     readonly property var options: [
         // Aparência & Estilo
-        { title: Theme.t("opt.ui_style", "Estilo visual (Moderno / Wired / Tátil-Pop)"), desc: Theme.t("settings.sec_appearance", "Aparência & Estilo"), tabIndex: 20, keywords: "estilo style visual tema skin serpantinum darkshadow sekaipop pop tatil wired moderno caelestia botoes cards arredondado" },
-        { title: Theme.t("opt.layout_presets", "Modo de interface (Padrão / Windows / KDE / Lateral)"), desc: Theme.t("settings.sec_appearance", "Aparência & Estilo"), tabIndex: 20, keywords: "windows kde plasma taskbar barra de tarefas layout organizacao preset estilo lateral dock fixa iniciar" },
+        { title: Theme.t("opt.layout_presets", "Modo de interface (Clássico / Windows / KDE / Lateral)"), desc: Theme.t("settings.sec_appearance", "Aparência & Estilo"), tabIndex: 20, keywords: "estilo style visual windows kde plasma taskbar barra de tarefas layout organizacao preset lateral dock fixa iniciar" },
         { title: Theme.t("opt.bar_position", "Posição da barra e esconder automático"), desc: Theme.t("settings.sec_appearance", "Aparência & Estilo"), tabIndex: 20, keywords: "barra topbar vertical esquerda direita esconder auto hide autohide hover largura" },
         { title: Theme.t("opt.wallust_colors", "Cores automáticas do papel de parede (Wallust)"), desc: Theme.t("settings.sec_appearance", "Aparência & Estilo"), tabIndex: 8, keywords: "cor cores wallust paleta accent destaque tema escuro claro papel de parede wallpaper" },
         { title: Theme.t("opt.wallpaper_trans", "Transição ao trocar papel de parede"), desc: Theme.t("settings.sec_appearance", "Aparência & Estilo"), tabIndex: 8, keywords: "transicao onda wave fade circulo waywallen wallpaper animacao troca" },

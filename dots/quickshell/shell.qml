@@ -253,6 +253,8 @@ ShellRoot {
         energy: sidebar
         launcherOpen: shellRoot.launcherOpen
         recording: sidebar.recording
+        hubOpen: hub.open
+        controlOpen: controlCenter.open
         onClockClicked: hub.open = !hub.open
         onVisualConfigClicked: shellRoot.toggleVisualConfig()
         onControlClicked: controlCenter.clickToggle()
@@ -863,12 +865,25 @@ ShellRoot {
                 scale: ShellCustomization.getScale("hub")
                 transformOrigin: Item.Top
                 color: ShellCustomization.getBgColor("hub")
-                border.width: ShellCustomization.getBorderWidth("hub")
+                border.width: hub.sideMode ? ShellCustomization.getBorderWidth("hub") : 0
                 border.color: ShellCustomization.getBorderColor("hub")
                 topLeftRadius: hub.sideMode ? Theme.radius : 0
                 topRightRadius: hub.sideMode ? Theme.radius : 0
                 bottomLeftRadius: Theme.radius
                 bottomRightRadius: Theme.radius
+
+                // Quando acoplado abaixo da barra superior, contorna apenas
+                // laterais e base (sem linha atravessando a junção no topo).
+                Rectangle {
+                    visible: !hub.sideMode && ShellCustomization.getBorderWidth("hub") > 0
+                    anchors.fill: parent
+                    anchors.topMargin: -2
+                    color: "transparent"
+                    border.width: 1
+                    border.color: Theme.withAlpha(Theme.outline, 0.32)
+                    bottomLeftRadius: card.bottomLeftRadius
+                    bottomRightRadius: card.bottomRightRadius
+                }
 
                 Rectangle {
                     visible: ShellCustomization.getStyle("hub") === "glow"
