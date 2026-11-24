@@ -359,12 +359,14 @@ PanelWindow {
         property string editKey: ""
         readonly property bool editable: ShellLayout.editing && mod.editKey !== ""
         readonly property bool inCatalog: ShellLayout.barCatalogCurrent.includes(mod.editKey)
-        // Deixa cliques chegarem aos filhos (ícones da bandeja) fora do modo edição.
+        // Deixa cliques chegarem aos filhos (workspaces, bandeja) fora do modo edição,
+        // sem transformar o bloco inteiro em um botão clicável.
         property bool passClicks: false
         property bool activeState: false
+        readonly property bool interactive: !mod.passClicks || mod.editable
         readonly property bool isLit: (mod.kind !== "" && bar.pop === mod.kind) || mod.activeState
         opacity: mod.editKey !== "" && !mod.inCatalog && !ShellLayout.barModule(mod.editKey) ? 0.35 : 1
-        border.width: mod.editable ? 1 : (mod.isLit || modArea.containsMouse ? 1 : 0)
+        border.width: mod.editable ? 1 : (mod.interactive && (mod.isLit || modArea.containsMouse) ? 1 : 0)
         border.color: mod.editable
             ? Theme.withAlpha(Theme.primary, 0.7)
             : (mod.isLit ? Theme.withAlpha(Theme.primary, 0.65) : Theme.withAlpha(Theme.primary, 0.38))
@@ -378,12 +380,14 @@ PanelWindow {
         implicitWidth: modRow.implicitWidth + 18
         implicitHeight: bar.barH - 8
         radius: height / 2
-        color: modArea.pressed
-            ? Theme.withAlpha(Theme.primary, 0.28)
-            : (mod.isLit
-               ? Theme.withAlpha(Theme.primary, modArea.containsMouse ? 0.28 : 0.2)
-               : (modArea.containsMouse ? Theme.tileHigh : "transparent"))
-        scale: modArea.pressed && !mod.dragging ? 0.95 : 1
+        color: !mod.interactive
+            ? "transparent"
+            : (modArea.pressed
+               ? Theme.withAlpha(Theme.primary, 0.28)
+               : (mod.isLit
+                  ? Theme.withAlpha(Theme.primary, modArea.containsMouse ? 0.28 : 0.2)
+                  : (modArea.containsMouse ? Theme.tileHigh : "transparent")))
+        scale: mod.interactive && modArea.pressed && !mod.dragging ? 0.95 : 1
         Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
         Behavior on border.color { ColorAnimation { duration: Theme.ms(110) } }
         Behavior on scale { NumberAnimation { duration: Theme.ms(85); easing.type: Easing.OutCubic } }
@@ -403,9 +407,9 @@ PanelWindow {
             id: modArea
             anchors.fill: parent
             z: mod.passClicks && !mod.editable ? -1 : 0
-            hoverEnabled: true
+            hoverEnabled: mod.interactive
             preventStealing: true
-            cursorShape: mod.dragging ? Qt.ClosedHandCursor : mod.reorderable ? Qt.OpenHandCursor : Qt.PointingHandCursor
+            cursorShape: mod.dragging ? Qt.ClosedHandCursor : mod.reorderable ? Qt.OpenHandCursor : (mod.interactive ? Qt.PointingHandCursor : Qt.ArrowCursor)
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             onEntered: {
                 if (mod.kind !== "" && !mod.editable) bar.showPop(mod.kind, mod);
