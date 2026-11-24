@@ -568,46 +568,40 @@ PanelWindow {
             NumberAnimation { duration: Theme.ms(260); easing.type: Easing.OutCubic }
         }
 
-        onPopWChanged: shape.requestPaint()
-        onPopHChanged: shape.requestPaint()
-        onPopXChanged: shape.requestPaint()
-        onWidthChanged: shape.requestPaint()
-        Connections {
-            target: Theme
-            function onBackgroundChanged() { shape.requestPaint(); }
+        // Fundo da barra e popup em Rectangles nativos da GPU (sem Canvas 1920x494 em CPU).
+        Rectangle {
+            id: barBg
+            x: 0
+            y: 0
+            width: parent.width
+            height: bar.barH
+            color: bar.pal.surface
         }
 
-        Canvas {
-            id: shape
-            anchors.fill: parent
-            onPaint: {
-                const ctx = getContext("2d");
-                ctx.reset();
-                const W = width, H = bar.barH, R = root.radius;
-                const ph = root.popH, pw = root.popW;
-                ctx.fillStyle = bar.pal.surface;
-                ctx.beginPath();
-                ctx.moveTo(0, 0);
-                ctx.lineTo(W, 0);
-                ctx.lineTo(W, H);
-                if (ph > 0.5 && pw > 0.5) {
-                    // centraliza a largura animada em volta do alvo
-                    const PL = root.popX + (root.popTargetW - pw) / 2;
-                    const PR = PL + pw, PB = H + ph;
-                    const c = Math.min(R, pw / 2, ph / 2);
-                    const f = Math.min(R * 0.8, ph);
-                    ctx.lineTo(PR + f, H);
-                    ctx.arc(PR + f, H + f, f, -Math.PI / 2, Math.PI, true);
-                    ctx.lineTo(PR, PB - c);
-                    ctx.arc(PR - c, PB - c, c, 0, Math.PI / 2, false);
-                    ctx.lineTo(PL + c, PB);
-                    ctx.arc(PL + c, PB - c, c, Math.PI / 2, Math.PI, false);
-                    ctx.lineTo(PL, H + f);
-                    ctx.arc(PL - f, H + f, f, 0, -Math.PI / 2, true);
-                }
-                ctx.lineTo(0, H);
-                ctx.closePath();
-                ctx.fill();
+        Rectangle {
+            id: popBg
+            visible: root.popH > 0.5 && root.popW > 0.5
+            x: root.popX + (root.popTargetW - root.popW) / 2
+            y: bar.barH - 2
+            width: root.popW
+            height: root.popH + 2
+            bottomLeftRadius: Math.min(root.radius, root.popW / 2, root.popH / 2)
+            bottomRightRadius: Math.min(root.radius, root.popW / 2, root.popH / 2)
+            topLeftRadius: 0
+            topRightRadius: 0
+            color: bar.pal.surface
+            border.width: ShellCustomization.uiStyle === "tactile-pop" ? 2 : 1
+            border.color: Theme.withAlpha(Theme.primary, ShellCustomization.uiStyle === "tactile-pop" ? 0.28 : 0.14)
+
+            // Cobre a borda superior para o popup nascer continuamente da barra.
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: parent.border.width
+                anchors.rightMargin: parent.border.width
+                height: parent.border.width + 2
+                color: bar.pal.surface
             }
         }
 

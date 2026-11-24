@@ -249,91 +249,46 @@ PanelWindow {
         Behavior on popH { NumberAnimation { duration: Theme.ms(240); easing.type: Easing.OutCubic } }
         Behavior on popX { enabled: root.popH > 4; NumberAnimation { duration: Theme.ms(240); easing.type: Easing.OutCubic } }
 
-        onBodyHChanged: shape.requestPaint()
-        onBodyWChanged: shape.requestPaint()
-        onPopWChanged: shape.requestPaint()
-        onPopHChanged: shape.requestPaint()
-        onPopXChanged: shape.requestPaint()
-        onWidthChanged: shape.requestPaint()
-        Connections {
-            target: Theme
-            function onBackgroundChanged() { shape.requestPaint(); }
-        }
+        // Fundo da dock e popup em Rectangles nativos da GPU (sem Canvas 1920x506 em CPU).
+        property int _scRev: 0
         Connections {
             target: ShellCustomization
-            function onUpdated() { shape.requestPaint(); }
+            function onUpdated() { root._scRev++; }
+        }
+        readonly property color _bgColor: (root._scRev, Theme.background, ShellCustomization.getBgColor("dock"))
+        readonly property color _bdColor: (root._scRev, Theme.background, ShellCustomization.getBorderColor("dock"))
+        readonly property int _bdWidth: (root._scRev, ShellCustomization.getBorderWidth("dock"))
+
+        Rectangle {
+            id: dockBg
+            visible: root.bodyH > 0.5
+            x: (parent.width - root.bodyW) / 2
+            y: dock.edgeY - root.bodyH
+            width: root.bodyW
+            height: root.bodyH
+            topLeftRadius: Math.min(root.radius, root.bodyH / 2)
+            topRightRadius: Math.min(root.radius, root.bodyH / 2)
+            bottomLeftRadius: 0
+            bottomRightRadius: 0
+            color: root._bgColor
+            border.color: root._bdColor
+            border.width: root._bdWidth
         }
 
-        Canvas {
-            id: shape
-            anchors.fill: parent
-            onPaint: {
-                const ctx = getContext("2d");
-                ctx.reset();
-                const bh = root.bodyH;
-                if (bh < 0.5) return;
-                const R = root.radius, B = dock.edgeY, T = B - bh;
-                const L = (width - root.bodyW) / 2, Rx = L + root.bodyW;
-                const f = Math.min(R, bh), c = Math.min(R, bh / 2);
-                ctx.fillStyle = ShellCustomization.getBgColor("dock");
-                ctx.beginPath();
-                ctx.moveTo(L - f, B);
-                ctx.arc(L - f, B - f, f, Math.PI / 2, 0, true);
-                ctx.lineTo(L, T + c);
-                ctx.arc(L + c, T + c, c, Math.PI, 3 * Math.PI / 2, false);
-                ctx.lineTo(Rx - c, T);
-                ctx.arc(Rx - c, T + c, c, 3 * Math.PI / 2, 2 * Math.PI, false);
-                ctx.lineTo(Rx, B - f);
-                ctx.arc(Rx + f, B - f, f, Math.PI, Math.PI / 2, true);
-                ctx.closePath();
-
-                // Popup como segundo contorno no mesmo fill (união): encosta
-                // 1px dentro da dock; canto invertido onde a borda do popup
-                // cai em cima da dock, canto convexo onde passa dela.
-                const pw = root.popW, ph = root.popH;
-                if (pw > 0.5 && ph > 0.5) {
-                    const PL = root.popX + (root.popTargetW - pw) / 2, PR = PL + pw, PT = T - ph, PB = T;
-                    const cp = Math.min(R, pw / 2, ph / 2), fp = Math.min(R * 0.8, ph);
-                    const leftIn = PL - fp >= L + c, rightIn = PR + fp <= Rx - c;
-                    ctx.moveTo(PL + cp, PT);
-                    ctx.lineTo(PR - cp, PT);
-                    ctx.arc(PR - cp, PT + cp, cp, 3 * Math.PI / 2, 2 * Math.PI, false);
-                    if (rightIn) {
-                        ctx.lineTo(PR, PB - fp);
-                        ctx.arc(PR + fp, PB - fp, fp, Math.PI, Math.PI / 2, true);
-                        ctx.lineTo(PR + fp, PB + 1);
-                    } else {
-                        ctx.lineTo(PR, PB - cp);
-                        ctx.arc(PR - cp, PB - cp, cp, 0, Math.PI / 2, false);
-                    }
-                    if (leftIn) {
-                        ctx.lineTo(PL - fp, PB + 1);
-                        ctx.lineTo(PL - fp, PB);
-                        ctx.arc(PL - fp, PB - fp, fp, Math.PI / 2, 0, true);
-                    } else {
-                        ctx.lineTo(PL + cp, PB);
-                        ctx.arc(PL + cp, PB - cp, cp, Math.PI / 2, Math.PI, false);
-                    }
-                    ctx.lineTo(PL, PT + cp);
-                    ctx.arc(PL + cp, PT + cp, cp, Math.PI, 3 * Math.PI / 2, false);
-                    ctx.closePath();
-                }
-                ctx.fill();
-
-                if (ShellCustomization.getStyle("dock") === "glow") {
-                    ctx.strokeStyle = ShellCustomization.getAccent("dock");
-                    ctx.lineWidth = 2;
-                    ctx.stroke();
-                } else if (ShellCustomization.getStyle("dock") === "solid") {
-                    ctx.strokeStyle = Theme.withAlpha(dock.pal.outline, 0.25);
-                    ctx.lineWidth = 1;
-                    ctx.stroke();
-                } else if (ShellCustomization.getStyle("dock") === "glass") {
-                    ctx.strokeStyle = Theme.withAlpha(ShellCustomization.getAccent("dock"), 0.35);
-                    ctx.lineWidth = 1;
-                    ctx.stroke();
-                }
-            }
+        Rectangle {
+            id: dockPopBg
+            visible: root.bodyH > 0.5 && root.popW > 0.5 && root.popH > 0.5
+            x: root.popX + (root.popTargetW - root.popW) / 2
+            y: dock.edgeY - root.bodyH - root.popH
+            width: root.popW
+            height: root.popH + 2
+            topLeftRadius: Math.min(root.radius, root.popW / 2, root.popH / 2)
+            topRightRadius: Math.min(root.radius, root.popW / 2, root.popH / 2)
+            bottomLeftRadius: Math.min(root.radius * 0.5, root.popW / 2, root.popH / 2)
+            bottomRightRadius: Math.min(root.radius * 0.5, root.popW / 2, root.popH / 2)
+            color: root._bgColor
+            border.color: root._bdColor
+            border.width: root._bdWidth
         }
 
         // ================= corpo da dock =================

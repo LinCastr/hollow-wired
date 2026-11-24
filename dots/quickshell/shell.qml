@@ -31,11 +31,11 @@ ShellRoot {
         }
     }
     onHasFullscreenChanged: wwFsDebounce.restart()
-    // Pollers de CPU/GPU/RAM/disco só rodam com o hub aberto ou quando o workspace ativo possui widget de stats.
+    // Pollers de CPU/GPU/RAM/disco só rodam com o hub aberto ou quando o workspace ativo possui widget de stats (pausado em fullscreen).
     Binding {
         target: SysStats
         property: "active"
-        value: hub.visible || dw.hasStatsWidget || lockScreen.active
+        value: hub.visible || (dw.hasStatsWidget && !shellRoot.hasFullscreen) || lockScreen.active
     }
 
     // Tela de bloqueio (Super + L, inatividade, "Ir para a tela de login").
@@ -68,6 +68,7 @@ ShellRoot {
     DesktopWidgets {
         id: dw
         screen: shellRoot.primaryScreen
+        paused: shellRoot.hasFullscreen
         onDesktopRightClicked: (x, y) => desktopMenu.popup(x, y)
     }
     DesktopMenu { id: desktopMenu }

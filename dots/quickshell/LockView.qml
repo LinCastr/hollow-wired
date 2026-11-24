@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Effects
-import QtMultimedia
 import Quickshell
 import Quickshell.Services.UPower
 import "."
@@ -195,17 +194,14 @@ Item {
                 cache: false
                 sourceSize.width: 960
             }
-            Video {
-                id: wallVideo
+            Loader {
+                id: wallVideoLoader
                 anchors.fill: parent
-                visible: !view.previewMode && view.ctl.wallVideo !== ""
-                source: !view.previewMode && view.ctl.wallVideo ? "file://" + view.ctl.wallVideo : ""
-                fillMode: VideoOutput.PreserveAspectCrop
-                loops: MediaPlayer.Infinite
-                muted: true
-                autoPlay: true
-                opacity: playbackState === MediaPlayer.PlayingState ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 600 } }
+                active: !view.previewMode && view.ctl.wallVideo !== ""
+                source: Qt.resolvedUrl("LockVideoBg.qml")
+                onLoaded: {
+                    if (item) item.videoSource = Qt.binding(() => view.ctl.wallVideo);
+                }
             }
         }
         MultiEffect {

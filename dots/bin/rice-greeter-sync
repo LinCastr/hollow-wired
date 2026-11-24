@@ -25,7 +25,7 @@ if [ -z "$GREETER_DIR" ]; then
 fi
 
 echo "Greeter detectado em: $GREETER_DIR"
-echo "Serão atualizados: LockView.qml, LockConfig.qml, qmldir e lock-config.json"
+echo "Serão atualizados: LockView.qml, LockVideoBg.qml, LockConfig.qml, qmldir e lock-config.json"
 read -r -p "Confirmar sincronização com sudo? [s/N] " ans
 if [[ ! "$ans" =~ ^[sSyY]$ ]]; then
     echo "Cancelado."
@@ -33,6 +33,9 @@ if [[ ! "$ans" =~ ^[sSyY]$ ]]; then
 fi
 
 sudo install -m 644 "$SRC_QS/LockView.qml" "$GREETER_DIR/LockView.qml"
+if [ -f "$SRC_QS/LockVideoBg.qml" ]; then
+    sudo install -m 644 "$SRC_QS/LockVideoBg.qml" "$GREETER_DIR/LockVideoBg.qml"
+fi
 sudo install -m 644 "$SRC_QS/LockConfig.qml" "$GREETER_DIR/LockConfig.qml"
 if ! grep -q "LockConfig" "$GREETER_DIR/qmldir" 2>/dev/null; then
     echo "singleton LockConfig 1.0 LockConfig.qml" | sudo tee -a "$GREETER_DIR/qmldir" >/dev/null

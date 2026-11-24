@@ -17,6 +17,9 @@ import "."
 PanelWindow {
     id: dwWindow
 
+    // Pausado automaticamente quando há janela em tela cheia (jogos/vídeo), zerando timers e animações dos widgets.
+    property bool paused: false
+
     anchors { top: true; bottom: true; left: true; right: true }
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
@@ -595,7 +598,7 @@ PanelWindow {
 
             property var now: new Date()
             Timer {
-                interval: 1000; running: true; repeat: true
+                interval: 1000; running: !dwWindow.paused; repeat: true; triggeredOnStart: true
                 onTriggered: w.now = new Date()
             }
 
@@ -649,7 +652,7 @@ PanelWindow {
 
             property var now: new Date()
             Timer {
-                interval: 1000; running: true; repeat: true
+                interval: 1000; running: !dwWindow.paused; repeat: true; triggeredOnStart: true
                 onTriggered: {
                     w.now = new Date();
                     clockCanvas.requestPaint();
@@ -790,7 +793,7 @@ PanelWindow {
                     RotationAnimation on rotation {
                         loops: Animation.Infinite
                         from: 0; to: 360; duration: 9000
-                        running: w.playing && w.visible
+                        running: w.playing && w.visible && !dwWindow.paused
                     }
 
                     // Vinil (sem capa)
@@ -889,7 +892,7 @@ PanelWindow {
                         Timer {
                             interval: 33
                             repeat: true
-                            running: Theme.audioViz && w.playing && w.visible
+                            running: Theme.audioViz && w.playing && w.visible && !dwWindow.paused
                             onTriggered: discCanvas.phase += 0.08
                         }
 
@@ -1125,7 +1128,7 @@ PanelWindow {
             }
 
             Timer {
-                interval: 3500; running: true; repeat: true; triggeredOnStart: true
+                interval: 3500; running: !dwWindow.paused; repeat: true; triggeredOnStart: true
                 onTriggered: topProc.running = true
             }
 
@@ -1248,7 +1251,7 @@ PanelWindow {
             }
 
             Timer {
-                interval: 2000; running: true; repeat: true; triggeredOnStart: true
+                interval: 2000; running: !dwWindow.paused; repeat: true; triggeredOnStart: true
                 onTriggered: netProc.running = true
             }
 
@@ -1508,7 +1511,7 @@ PanelWindow {
                             color: w.levelColor
                             Behavior on height { NumberAnimation { duration: Theme.ms(600); easing.type: Easing.OutCubic } }
                             SequentialAnimation on opacity {
-                                running: w.charging
+                                running: w.charging && !dwWindow.paused
                                 loops: Animation.Infinite
                                 NumberAnimation { to: 0.55; duration: 900; easing.type: Easing.InOutSine }
                                 NumberAnimation { to: 1; duration: 900; easing.type: Easing.InOutSine }
@@ -1556,7 +1559,7 @@ PanelWindow {
             }
 
             Timer {
-                interval: 10000; running: true; repeat: true; triggeredOnStart: true
+                interval: 10000; running: !dwWindow.paused; repeat: true; triggeredOnStart: true
                 onTriggered: dfProc.running = true
             }
 
@@ -1847,7 +1850,7 @@ PanelWindow {
             }
 
             Timer {
-                interval: 900000; running: true; repeat: true; triggeredOnStart: true
+                interval: 900000; running: !dwWindow.paused; repeat: true; triggeredOnStart: true
                 onTriggered: wProc.running = true
             }
 

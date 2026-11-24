@@ -468,86 +468,46 @@ PanelWindow {
             NumberAnimation { duration: Theme.ms(260); easing.type: Easing.OutCubic }
         }
 
-        onBodyWChanged: shape.requestPaint()
-        onBodyHChanged: shape.requestPaint()
-        onPopWChanged: shape.requestPaint()
-        onPopHChanged: shape.requestPaint()
-        onPopTopChanged: shape.requestPaint()
-        onHeightChanged: shape.requestPaint()
-        Connections {
-            target: Theme
-            function onBackgroundChanged() { shape.requestPaint(); }
-        }
+        // Fundo da sidebar e popup em Rectangles nativos da GPU (sem Canvas 414x1012 em CPU).
+        property int _scRev: 0
         Connections {
             target: ShellCustomization
-            function onUpdated() { shape.requestPaint(); }
+            function onUpdated() { root._scRev++; }
+        }
+        readonly property color _bgColor: (root._scRev, Theme.background, ShellCustomization.getBgColor("sidebar"))
+        readonly property color _bdColor: (root._scRev, Theme.background, ShellCustomization.getBorderColor("sidebar"))
+        readonly property int _bdWidth: (root._scRev, ShellCustomization.getBorderWidth("sidebar"))
+
+        Rectangle {
+            id: sidebarBg
+            visible: root.bodyW > 0.5
+            x: sidebar.edgeX - root.bodyW
+            y: root.bodyTop
+            width: root.bodyW
+            height: root.bodyH
+            topLeftRadius: Math.min(root.radius, root.bodyW / 2, root.bodyH / 2)
+            bottomLeftRadius: Math.min(root.radius, root.bodyW / 2, root.bodyH / 2)
+            topRightRadius: 0
+            bottomRightRadius: 0
+            color: root._bgColor
+            border.color: root._bdColor
+            border.width: root._bdWidth
         }
 
-        Canvas {
-            id: shape
-            anchors.fill: parent
-
-            onPaint: {
-                const ctx = getContext("2d");
-                ctx.reset();
-                const E = sidebar.edgeX;
-                const bw = root.bodyW;
-                if (bw < 0.5)
-                    return;
-                const R = root.radius;
-                const T = root.bodyTop, B = root.bodyBottom;
-                const f1 = Math.min(R, bw);                    // canto invertido barra↔moldura
-                const c1 = Math.min(R, bw / 2, (B - T) / 2);   // canto convexo da barra
-                const L = E - bw;                              // lateral esquerda da barra
-                const pw = root.popW;
-
-                ctx.fillStyle = ShellCustomization.getBgColor("sidebar");
-                ctx.beginPath();
-                ctx.moveTo(E, T - f1);
-                ctx.arc(E - f1, T - f1, f1, 0, Math.PI / 2, false);
-                ctx.lineTo(L + c1, T);
-                ctx.arc(L + c1, T + c1, c1, -Math.PI / 2, Math.PI, true);
-
-                if (pw > 0.5) {
-                    const PT = root.popTop, PB = root.popTop + root.popH;
-                    const P = L - pw;
-                    const cp = Math.min(R * 0.8, pw / 2, (PB - PT) / 2);
-                    // canto invertido popup↔barra, só onde a barra existe
-                    const ft = Math.max(0, Math.min(R * 0.7, pw, PT - (T + c1)));
-                    const fb = Math.max(0, Math.min(R * 0.7, pw, (B - c1) - PB));
-                    ctx.lineTo(L, PT - ft);
-                    if (ft > 0)
-                        ctx.arc(L - ft, PT - ft, ft, 0, Math.PI / 2, false);
-                    ctx.lineTo(P + cp, PT);
-                    ctx.arc(P + cp, PT + cp, cp, -Math.PI / 2, Math.PI, true);
-                    ctx.lineTo(P, PB - cp);
-                    ctx.arc(P + cp, PB - cp, cp, Math.PI, Math.PI / 2, true);
-                    ctx.lineTo(L - fb, PB);
-                    if (fb > 0)
-                        ctx.arc(L - fb, PB + fb, fb, -Math.PI / 2, 0, false);
-                }
-
-                ctx.lineTo(L, B - c1);
-                ctx.arc(L + c1, B - c1, c1, Math.PI, Math.PI / 2, true);
-                ctx.lineTo(E - f1, B);
-                ctx.arc(E - f1, B + f1, f1, -Math.PI / 2, 0, false);
-                ctx.closePath();
-                ctx.fill();
-
-                if (ShellCustomization.getStyle("sidebar") === "glow") {
-                    ctx.strokeStyle = ShellCustomization.getAccent("sidebar");
-                    ctx.lineWidth = 2;
-                    ctx.stroke();
-                } else if (ShellCustomization.getStyle("sidebar") === "solid") {
-                    ctx.strokeStyle = Theme.withAlpha(Theme.outline, 0.25);
-                    ctx.lineWidth = 1;
-                    ctx.stroke();
-                } else if (ShellCustomization.getStyle("sidebar") === "glass") {
-                    ctx.strokeStyle = Theme.withAlpha(ShellCustomization.getAccent("sidebar"), 0.35);
-                    ctx.lineWidth = 1;
-                    ctx.stroke();
-                }
-            }
+        Rectangle {
+            id: sidebarPopBg
+            visible: root.bodyW > 0.5 && root.popW > 0.5 && root.popH > 0.5
+            x: sidebar.edgeX - root.bodyW - root.popW
+            y: root.popTop
+            width: root.popW + 2
+            height: root.popH
+            topLeftRadius: Math.min(root.radius * 0.8, root.popW / 2, root.popH / 2)
+            bottomLeftRadius: Math.min(root.radius * 0.8, root.popW / 2, root.popH / 2)
+            topRightRadius: 0
+            bottomRightRadius: 0
+            color: root._bgColor
+            border.color: root._bdColor
+            border.width: root._bdWidth
         }
 
         // ---------- indicador de gravação na moldura ----------
