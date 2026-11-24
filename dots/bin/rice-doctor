@@ -223,6 +223,14 @@ def c_portals():
 
 @check("Papel de parede", "Interface")
 def c_wallpaper():
+    if sh(["flatpak", "info", "org.waywallen.waywallen"])[0] == 0:
+        fixer = os.path.join(BIN, "rice-waywallen-fix")
+        if os.path.isfile(fixer):
+            rc, out = sh([fixer, "--check"], timeout=10)
+            if rc != 0:
+                reason = out.strip() or "waywallen-layer-shell incompatível ou parado"
+                return Problem("fix", f"Waywallen precisa de reparo ({reason})",
+                               lambda: sh([fixer, "--auto"], timeout=90)[0] == 0)
     if running("waywallen-layer-shell", exact=False) or running("hyprpaper"):
         return None
     if sh(["flatpak", "info", "org.waywallen.waywallen"])[0] == 0:

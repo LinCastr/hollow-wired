@@ -783,10 +783,5 @@ PanelWindow {
         }
     }
 
-    IpcHandler {
-        target: "updater"
-        function open(): void { upd.open = true; }
-        function hide(): void { upd.open = false; }
-        function toggle(): void { upd.open = !upd.open; }
-    }
+    // IPC gerenciado por shell.qml via LazyLoader.
 }

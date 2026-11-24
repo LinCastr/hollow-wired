@@ -381,19 +381,5 @@ PanelWindow {
         }
     }
 
-    IpcHandler {
-        target: "cheatsheet"
-
-        function toggle(): void {
-            sheetWindow.open = !sheetWindow.open;
-        }
-
-        function show(): void {
-            sheetWindow.open = true;
-        }
-
-        function hide(): void {
-            sheetWindow.open = false;
-        }
-    }
+    // IPC gerenciado por shell.qml via LazyLoader.
 }

@@ -63,7 +63,12 @@ PanelWindow {
         open = !open;
     }
     Timer { id: openTimer; interval: 220; onTriggered: { cc.hoverMode = true; cc.open = true; } }
-    Timer { id: closeTimer; interval: 350; onTriggered: if (!cardHover.hovered) cc.open = false }
+    Timer {
+        id: closeTimer
+        interval: 350
+        onTriggered: if (!cardHover.hovered && !cc.anySliderDragging) cc.open = false
+    }
+    readonly property bool anySliderDragging: brSlider.dragging || volSlider.dragging || micSlider.dragging
 
     IpcHandler {
         target: "control"
@@ -123,7 +128,19 @@ PanelWindow {
     readonly property string brScreen: cc.screen ? cc.screen.name : ""
     readonly property bool brExternal: cc.brScreen !== "" && !/^(eDP|LVDS|DSI)/.test(cc.brScreen)
     readonly property bool hasBacklight: cc.brExternal || brMax.text().trim() !== ""
-    FileView { id: brCur; path: "/sys/class/backlight/intel_backlight/brightness"; blockLoading: true; printErrors: false }
+    FileView {
+        id: brCur
+        path: "/sys/class/backlight/intel_backlight/brightness"
+        blockLoading: true
+        printErrors: false
+        onLoaded: {
+            if (!brHold.running && !brSet.running && cc.brPending < 0 && !brSlider.dragging && !cc.brExternal) {
+                const cur = parseFloat(text());
+                const mx = parseFloat(brMax.text());
+                if (!isNaN(cur) && mx > 0) cc.brightness = Math.max(0.01, Math.min(1, cur / mx));
+            }
+        }
+    }
     FileView { id: brMax; path: "/sys/class/backlight/intel_backlight/max_brightness"; blockLoading: true; printErrors: false }
     Process {
         id: brGet
@@ -131,38 +148,61 @@ PanelWindow {
         stdout: StdioCollector {
             onStreamFinished: {
                 const v = parseInt(text.trim());
-                if (!isNaN(v) && !brHold.running && !brSet.running) cc.brightness = v / 100;
+                if (!isNaN(v) && !brHold.running && !brSet.running && cc.brPending < 0 && !brSlider.dragging)
+                    cc.brightness = Math.max(0.01, Math.min(1, v / 100));
             }
         }
     }
     function readBrightness() {
-        if (brHold.running || brSet.running || !cc.hasBacklight) return;
-        if (cc.brExternal) { if (!brGet.running) brGet.running = true; return; }
+        if (brHold.running || brSet.running || cc.brPending >= 0 || brSlider.dragging || !cc.hasBacklight) return;
+        if (cc.brExternal) {
+            if (!brGet.running) {
+                brGet.command = ["rice-brightness", "get", cc.brScreen];
+                brGet.running = true;
+            }
+            return;
+        }
         brCur.reload();
-        cc.brightness = Math.max(0, Math.min(1, (parseFloat(brCur.text()) || 0) / (parseFloat(brMax.text()) || 1)));
+        const cur = parseFloat(brCur.text());
+        const mx = parseFloat(brMax.text());
+        if (!isNaN(cur) && mx > 0) cc.brightness = Math.max(0.01, Math.min(1, cur / mx));
     }
     Timer { interval: 2000; repeat: true; running: cc.open; onTriggered: cc.readBrightness() }
-    Timer { id: brHold; interval: 1500 }
-    // Um brightnessctl por vez; o pedido mais recente roda na saída (ver TopBar).
+    Timer { id: brHold; interval: 2200 }
+    // Um rice-brightness por vez; o pedido mais recente sempre roda ao sair
+    // (usando Timer curto para não reiniciar no mesmo tick de onExited).
     property int brPending: -1
+    Timer {
+        id: brFlush
+        interval: 15
+        onTriggered: {
+            if (cc.brPending >= 0 && !brSet.running) {
+                const pct = cc.brPending;
+                cc.brPending = -1;
+                brSet.command = ["rice-brightness", "set", String(pct), cc.brScreen];
+                brSet.running = true;
+            }
+        }
+    }
     Process {
         id: brSet
-        property int pct: 0
-        command: ["rice-brightness", "set", String(pct), cc.brScreen]
+        command: ["rice-brightness", "set", "100", ""]
         onExited: {
-            if (cc.brPending >= 0) {
-                pct = cc.brPending;
-                cc.brPending = -1;
-                running = true;
-            }
+            brHold.restart();
+            if (cc.brPending >= 0) brFlush.restart();
         }
     }
     function setBrightness(v) {
         brightness = Math.max(0.01, Math.min(1, v));
         brHold.restart();
         const pct = Math.max(1, Math.round(brightness * 100));
-        if (brSet.running) brPending = pct;
-        else { brSet.pct = pct; brSet.running = true; }
+        if (brSet.running) {
+            brPending = pct;
+        } else {
+            brPending = -1;
+            brSet.command = ["rice-brightness", "set", String(pct), cc.brScreen];
+            brSet.running = true;
+        }
     }
 
     // --- bateria ---
@@ -284,23 +324,35 @@ PanelWindow {
 
         Layout.fillWidth: true
         implicitHeight: 58
-        radius: 14
+        radius: ShellCustomization.cardRadius - 2
         clip: true
-        color: tile.active ? Theme.primary : Theme.tile
-        Behavior on color { ColorAnimation { duration: Theme.ms(140) } }
-        scale: mainArea.pressed ? 0.97 : 1
-        Behavior on scale { NumberAnimation { duration: Theme.ms(90) } }
+        color: tile.active
+            ? (mainArea.containsMouse ? Theme.mix(Theme.primary, Theme.foreground, 0.1) : Theme.primary)
+            : (mainArea.pressed ? Theme.withAlpha(Theme.primary, 0.22)
+               : (mainArea.containsMouse ? Theme.tileHigh : Theme.tile))
+        border.width: ShellCustomization.cardBorderW
+        border.color: tile.active
+            ? Theme.primary
+            : (mainArea.containsMouse ? Theme.withAlpha(Theme.primary, 0.55) : Theme.withAlpha(Theme.outline, 0.22))
+        Behavior on color { ColorAnimation { duration: Theme.ms(115) } }
+        Behavior on border.color { ColorAnimation { duration: Theme.ms(115) } }
+        scale: mainArea.pressed ? ShellCustomization.pressScale : 1
+        Behavior on scale {
+            NumberAnimation {
+                duration: Theme.ms(90)
+                easing.type: ShellCustomization.isPop ? Easing.OutBack : Easing.OutCubic
+            }
+        }
 
-        // Hover: o bloco "enche" da esquerda para a direita (como nas páginas
-        // de Wi-Fi e Bluetooth).
+        // Hover rápido e responsivo (antes 600ms parecia sem resposta)
         Rectangle {
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             anchors.left: parent.left
             radius: parent.radius
             width: mainArea.containsMouse ? parent.width : 0
-            color: tile.active ? Theme.withAlpha(Theme.background, 0.14) : Theme.withAlpha(Theme.primary, 0.22)
-            Behavior on width { NumberAnimation { duration: mainArea.containsMouse ? Theme.ms(600) : Theme.ms(160); easing.type: Easing.OutQuad } }
+            color: tile.active ? Theme.withAlpha(Theme.background, 0.12) : Theme.withAlpha(Theme.primary, 0.16)
+            Behavior on width { NumberAnimation { duration: mainArea.containsMouse ? Theme.ms(180) : Theme.ms(120); easing.type: Easing.OutCubic } }
         }
 
         RowLayout {
@@ -382,9 +434,17 @@ PanelWindow {
         signal activated()
         implicitWidth: 36
         implicitHeight: 36
-        radius: 18
-        color: rb.armed ? Theme.withAlpha(Theme.critical, 0.55) : (rbArea.containsMouse ? Theme.tileHigh : Theme.tile)
-        Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
+        radius: ShellCustomization.isWired ? 8 : 18
+        color: rb.armed ? Theme.withAlpha(Theme.critical, 0.55)
+             : (rbArea.pressed ? Theme.withAlpha(Theme.primary, 0.26)
+                : (rbArea.containsMouse ? Theme.tileHigh : Theme.tile))
+        border.width: ShellCustomization.cardBorderW
+        border.color: rb.armed ? Theme.critical
+             : (rbArea.containsMouse ? Theme.withAlpha(Theme.primary, 0.55) : Theme.withAlpha(Theme.outline, 0.2))
+        scale: rbArea.pressed ? ShellCustomization.pressScale : (rbArea.containsMouse ? 1.05 : 1)
+        Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
+        Behavior on border.color { ColorAnimation { duration: Theme.ms(110) } }
+        Behavior on scale { NumberAnimation { duration: Theme.ms(100); easing.type: Easing.OutCubic } }
         Text {
             anchors.centerIn: parent
             text: rb.icon
@@ -600,6 +660,7 @@ PanelWindow {
                     spacing: 6
 
                     PopSlider {
+                        id: brSlider
                         Layout.fillWidth: true
                         visible: cc.hasBacklight
                         icon: Theme.icons.brightness
@@ -610,6 +671,7 @@ PanelWindow {
                         Layout.fillWidth: true
                         spacing: 4
                         PopSlider {
+                            id: volSlider
                             Layout.fillWidth: true
                             icon: cc.volIcon(cc.sink)
                             max: AudioPrefs.maxVolume
@@ -643,6 +705,7 @@ PanelWindow {
                         }
                     }
                     PopSlider {
+                        id: micSlider
                         Layout.fillWidth: true
                         icon: cc.source && cc.source.audio && cc.source.audio.muted ? Theme.icons.micOff : Theme.icons.mic
                         value: cc.source && cc.source.audio ? cc.source.audio.volume : 0

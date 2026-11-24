@@ -708,20 +708,43 @@ PanelWindow {
                     clip: true
 
                     readonly property bool live: welcomeWindow.open && welcomeWindow.page === 0
+                    property real mouseNormX: 0
+                    property real mouseNormY: 0
 
-                    // Onde o olho está dentro desta página — é para cá que a
-                    // chuva da frente puxa o cabo.
+                    // Onde o olho está dentro desta página — é para cá que os
+                    // cabos físicos e a chuva da frente convergem.
                     readonly property real eyeX: markHolder.x + markHolder.width / 2
                     readonly property real eyeY: markHolder.y + markHolder.height / 2
                         - markHolder.height * 0.06
 
-                    // Planos de trás: passam por baixo do olho.
+                    // Rastreia posição do mouse sem roubar cliques para parallax de profundidade
+                    HoverHandler {
+                        id: heroHover
+                        onPointChanged: {
+                            heroPage.mouseNormX = (point.position.x / Math.max(1, heroPage.width)) - 0.5;
+                            heroPage.mouseNormY = (point.position.y / Math.max(1, heroPage.height)) - 0.5;
+                        }
+                    }
+
+                    // Cabos físicos de fundo (postes/prédios tortos fora da tela em 2 planos)
+                    PhysicsCables {
+                        anchors.fill: parent
+                        z: 0
+                        mode: "bg"
+                        accent: welcomeWindow.uvPrimary
+                        linkColor: eyeMark.stateColor
+                        running: heroPage.live
+                        mouseNormX: heroPage.mouseNormX
+                        mouseNormY: heroPage.mouseNormY
+                    }
+
+                    // Planos de trás da chuva de glifos: passam por baixo do olho.
                     WiredRain {
                         accent: welcomeWindow.uvPrimary
                         anchors.fill: parent
                         z: 0
                         planes: [0, 1]
-                        perPlane: 7
+                        perPlane: 6
                         running: heroPage.live
                     }
 
@@ -823,11 +846,17 @@ PanelWindow {
                     Rectangle {
                         Layout.alignment: Qt.AlignHCenter
                         Layout.topMargin: 26
-                        width: 210
-                        height: 44
-                        radius: 22
-                        color: heroArea.containsMouse ? welcomeWindow.uvPrimary : Theme.withAlpha(welcomeWindow.uvPrimary, 0.88)
-                        Behavior on color { ColorAnimation { duration: 130 } }
+                        width: 224
+                        height: 46
+                        radius: 23
+                        color: heroArea.pressed ? Theme.mix(welcomeWindow.uvPrimary, welcomeWindow.uvBg, 0.15)
+                             : (heroArea.containsMouse ? welcomeWindow.uvPrimary : Theme.withAlpha(welcomeWindow.uvPrimary, 0.9))
+                        border.width: 1
+                        border.color: heroArea.containsMouse ? welcomeWindow.uvText : Theme.withAlpha(welcomeWindow.uvText, 0.25)
+                        scale: heroArea.pressed ? 0.96 : (heroArea.containsMouse ? 1.03 : 1)
+                        Behavior on color { ColorAnimation { duration: 120 } }
+                        Behavior on border.color { ColorAnimation { duration: 120 } }
+                        Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
 
                         Text {
                             anchors.centerIn: parent
@@ -849,19 +878,32 @@ PanelWindow {
                     Item { Layout.fillHeight: true }
                 }
 
-                    // Plano da frente: passa por cima do olho e é o que
-                    // encosta o cabo elétrico nele.
+                    // Cabos físicos frontais que se conectam e desconectam no olho central
+                    PhysicsCables {
+                        anchors.fill: parent
+                        z: 2
+                        mode: "eye"
+                        accent: welcomeWindow.uvPrimary
+                        linkColor: eyeMark.stateColor
+                        running: heroPage.live
+                        eyeX: heroPage.eyeX
+                        eyeY: heroPage.eyeY - markHolder.height * 0.08
+                        eyeHalfW: markHolder.width * 0.40
+                        eyeHalfH: markHolder.width * 0.17
+                        mouseNormX: heroPage.mouseNormX
+                        mouseNormY: heroPage.mouseNormY
+                    }
+
+                    // Plano da frente da chuva: passa por cima do olho.
                     WiredRain {
                         accent: welcomeWindow.uvPrimary
                         anchors.fill: parent
                         z: 2
                         planes: [2]
-                        perPlane: 6
+                        perPlane: 5
                         running: heroPage.live
                         connects: true
                         eyeX: heroPage.eyeX
-                        // Centro do contorno do olho (um pouco acima do centro
-                        // da marca) e as meias larguras dele — ver WelcomeMark.paintEye.
                         eyeY: heroPage.eyeY - markHolder.height * 0.08
                         eyeHalfW: markHolder.width * 0.40
                         eyeHalfH: markHolder.width * 0.17
@@ -1570,14 +1612,9 @@ PanelWindow {
         Keys.onEscapePressed: welcomeWindow.open = false
     }
 
-    IpcHandler {
-        target: "welcome"
-
-        function open(): void { welcomeWindow.open = true; }
-        function hide(): void { welcomeWindow.open = false; }
-        function toggle(): void { welcomeWindow.open = !welcomeWindow.open; }
-        function page(p: int): void { welcomeWindow.page = p; }
-        // Faz a tela voltar a aparecer no próximo login (útil pra testar).
-        function reset(): void { doneFile.setText(""); welcomeWindow.open = true; }
+    // API pública (IPC gerenciado por shell.qml via LazyLoader).
+    function resetDone() {
+        doneFile.setText("");
+        welcomeWindow.open = true;
     }
 }

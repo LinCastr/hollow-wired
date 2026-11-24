@@ -103,12 +103,7 @@ PanelWindow {
         chatList.positionViewAtEnd();
     }
 
-    IpcHandler {
-        target: "ai"
-        function toggle(): void { ai.open = !ai.open; }
-        function open(): void { ai.open = true; }
-        function close(): void { ai.open = false; }
-    }
+    // IPC gerenciado por shell.qml via LazyLoader.
 
     // ---------- componentes ----------
     component Seg: Rectangle {

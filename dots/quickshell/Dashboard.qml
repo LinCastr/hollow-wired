@@ -100,8 +100,16 @@ Item {
     }
 
     component Tile: Rectangle {
-        radius: Theme.tileRadius
-        color: Theme.tile
+        id: dTile
+        radius: ShellCustomization.cardRadius - 2
+        color: tileHover.hovered ? Theme.mix(Theme.tile, Theme.tileHigh, 0.35) : Theme.tile
+        border.width: ShellCustomization.cardBorderW
+        border.color: tileHover.hovered
+            ? Theme.withAlpha(Theme.primary, 0.42)
+            : (ShellCustomization.isPop ? Theme.withAlpha(Theme.primary, 0.45) : Theme.withAlpha(Theme.outline, 0.2))
+        Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
+        Behavior on border.color { ColorAnimation { duration: Theme.ms(120) } }
+        HoverHandler { id: tileHover }
     }
 
     component Icon: Text {
@@ -520,28 +528,35 @@ Item {
                                         { id: "longBreak", label: Theme.t("dash.pomo_long", "Longa") }
                                     ]
                                     delegate: Rectangle {
+                                        id: pomoModeBtn
                                         required property var modelData
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 18
-                                        radius: 4
+                                        Layout.preferredHeight: 20
+                                        radius: ShellCustomization.controlRadius - 4
                                         color: PomodoroService.mode === modelData.id
-                                            ? Theme.withAlpha(Theme.primary, 0.3)
-                                            : Theme.tileHigh
+                                            ? Theme.withAlpha(Theme.primary, pomoModeMa.containsMouse ? 0.38 : 0.28)
+                                            : (pomoModeMa.containsMouse ? Theme.tileHigh : Theme.withAlpha(Theme.tileHigh, 0.55))
                                         border.width: 1
                                         border.color: PomodoroService.mode === modelData.id
-                                            ? Theme.primary : "transparent"
+                                            ? Theme.primary
+                                            : (pomoModeMa.containsMouse ? Theme.withAlpha(Theme.outline, 0.45) : "transparent")
+                                        scale: pomoModeMa.pressed ? 0.95 : 1
+                                        Behavior on color { ColorAnimation { duration: Theme.ms(100) } }
+                                        Behavior on scale { NumberAnimation { duration: Theme.ms(85) } }
                                         Text {
                                             anchors.centerIn: parent
-                                            text: parent.modelData.label
+                                            text: pomoModeBtn.modelData.label
                                             font.family: Theme.fontFamily
                                             font.pixelSize: 9
-                                            font.weight: PomodoroService.mode === parent.modelData.id ? Font.Bold : Font.Normal
-                                            color: PomodoroService.mode === parent.modelData.id ? Theme.primary : Theme.subtext
+                                            font.weight: PomodoroService.mode === pomoModeBtn.modelData.id ? Font.Bold : Font.Normal
+                                            color: PomodoroService.mode === pomoModeBtn.modelData.id || pomoModeMa.containsMouse ? Theme.primary : Theme.subtext
                                         }
                                         MouseArea {
+                                            id: pomoModeMa
                                             anchors.fill: parent
+                                            hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: PomodoroService.setMode(parent.modelData.id)
+                                            onClicked: PomodoroService.setMode(pomoModeBtn.modelData.id)
                                         }
                                     }
                                 }
@@ -581,13 +596,16 @@ Item {
 
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 26
-                                    radius: 6
+                                    Layout.preferredHeight: 28
+                                    radius: ShellCustomization.controlRadius - 2
                                     color: PomodoroService.running
-                                        ? Theme.withAlpha(Theme.warning, 0.25)
-                                        : Theme.withAlpha(Theme.primary, 0.25)
+                                        ? Theme.withAlpha(Theme.warning, pomoRunMa.containsMouse ? 0.38 : 0.25)
+                                        : Theme.withAlpha(Theme.primary, pomoRunMa.containsMouse ? 0.38 : 0.25)
                                     border.width: 1
                                     border.color: PomodoroService.running ? Theme.warning : Theme.primary
+                                    scale: pomoRunMa.pressed ? 0.96 : 1
+                                    Behavior on color { ColorAnimation { duration: Theme.ms(100) } }
+                                    Behavior on scale { NumberAnimation { duration: Theme.ms(85) } }
 
                                     Row {
                                         anchors.centerIn: parent
@@ -611,27 +629,38 @@ Item {
                                         }
                                     }
                                     MouseArea {
+                                        id: pomoRunMa
                                         anchors.fill: parent
+                                        hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: PomodoroService.toggle()
                                     }
                                 }
 
                                 Rectangle {
-                                    Layout.preferredWidth: 26
-                                    Layout.preferredHeight: 26
-                                    radius: 6
-                                    color: Theme.tileHigh
+                                    Layout.preferredWidth: 28
+                                    Layout.preferredHeight: 28
+                                    radius: ShellCustomization.controlRadius - 2
+                                    color: pomoResetMa.pressed ? Theme.withAlpha(Theme.primary, 0.24)
+                                         : (pomoResetMa.containsMouse ? Theme.mix(Theme.tileHigh, Theme.foreground, 0.08) : Theme.tileHigh)
+                                    border.width: 1
+                                    border.color: pomoResetMa.containsMouse ? Theme.withAlpha(Theme.primary, 0.5) : Theme.withAlpha(Theme.outline, 0.2)
+                                    scale: pomoResetMa.pressed ? 0.94 : 1
+                                    Behavior on color { ColorAnimation { duration: Theme.ms(100) } }
+                                    Behavior on scale { NumberAnimation { duration: Theme.ms(85) } }
 
                                     Text {
                                         anchors.centerIn: parent
                                         text: "󰑐"
                                         font.family: Theme.iconFontFamily
                                         font.pixelSize: 13
-                                        color: Theme.subtext
+                                        color: pomoResetMa.containsMouse ? Theme.primary : Theme.subtext
+                                        Behavior on color { ColorAnimation { duration: Theme.ms(100) } }
                                     }
                                     MouseArea {
+                                        id: pomoResetMa
                                         anchors.fill: parent
+                                        hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: PomodoroService.reset()
                                     }

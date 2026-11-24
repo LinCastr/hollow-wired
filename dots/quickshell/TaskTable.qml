@@ -354,6 +354,14 @@ Item {
                     Layout.fillWidth: true
                     Layout.minimumWidth: tb.nameMin
                     Layout.fillHeight: true
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: 4
+                        radius: 8
+                        color: nameHdrArea.pressed ? Theme.withAlpha(Theme.primary, 0.2)
+                             : (nameHdrArea.containsMouse ? Theme.withAlpha(Theme.tileHigh, 0.85) : "transparent")
+                        Behavior on color { ColorAnimation { duration: Theme.ms(100) } }
+                    }
                     Text {
                         anchors.left: parent.left
                         anchors.leftMargin: 52
@@ -361,10 +369,14 @@ Item {
                         text: Theme.t("taskman.col_name", "Nome") + (tb.sortKey === "name" ? (tb.sortDesc ? "  ▾" : "  ▴") : "")
                         font.family: Theme.fontFamily
                         font.pixelSize: 12
-                        color: tb.sortKey === "name" ? Theme.textColor : Theme.subtext
+                        font.weight: tb.sortKey === "name" ? Font.Medium : Font.Normal
+                        color: tb.sortKey === "name" || nameHdrArea.containsMouse ? Theme.textColor : Theme.subtext
+                        Behavior on color { ColorAnimation { duration: Theme.ms(100) } }
                     }
                     MouseArea {
+                        id: nameHdrArea
                         anchors.fill: parent
+                        hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
                         onClicked: (m) => {
@@ -393,7 +405,13 @@ Item {
                             anchors.leftMargin: 2
                             anchors.rightMargin: 2
                             radius: 8
-                            color: tb.totalHeat(hc.modelData)
+                            color: colHdrArea.pressed ? Theme.withAlpha(Theme.primary, 0.24)
+                                 : (colHdrArea.containsMouse ? Theme.withAlpha(Theme.tileHigh, 0.9) : tb.totalHeat(hc.modelData))
+                            border.width: tb.sortKey === hc.modelData || colHdrArea.containsMouse ? 1 : 0
+                            border.color: tb.sortKey === hc.modelData
+                                          ? Theme.withAlpha(Theme.primary, 0.55)
+                                          : Theme.withAlpha(Theme.outline, 0.35)
+                            Behavior on color { ColorAnimation { duration: Theme.ms(100) } }
                         }
                         Column {
                             anchors.right: hc.alignRight ? parent.right : undefined
@@ -416,12 +434,16 @@ Item {
                                       + (tb.sortKey === hc.modelData ? (tb.sortDesc ? "  ▾" : "  ▴") : "")
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 12
-                                color: tb.sortKey === hc.modelData ? Theme.textColor : Theme.subtext
+                                font.weight: tb.sortKey === hc.modelData ? Font.Medium : Font.Normal
+                                color: tb.sortKey === hc.modelData || colHdrArea.containsMouse ? Theme.textColor : Theme.subtext
+                                Behavior on color { ColorAnimation { duration: Theme.ms(100) } }
                             }
                         }
                         MouseArea {
+                            id: colHdrArea
                             anchors.fill: parent
                             anchors.leftMargin: 7
+                            hoverEnabled: true
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             cursorShape: Qt.PointingHandCursor
                             onClicked: (m) => {
@@ -518,8 +540,13 @@ Item {
                     anchors.topMargin: 1
                     anchors.bottomMargin: 1
                     radius: 8
-                    color: row.selected ? Theme.withAlpha(Theme.primary, 0.2)
-                           : (rowArea.containsMouse ? Theme.withAlpha(Theme.tile, 0.75) : "transparent")
+                    color: row.selected ? Theme.withAlpha(Theme.primary, rowArea.containsMouse ? 0.26 : 0.2)
+                           : (rowArea.pressed ? Theme.withAlpha(Theme.primary, 0.14)
+                              : (rowArea.containsMouse ? Theme.withAlpha(Theme.tileHigh, 0.8)
+                                 : (row.isSect ? Theme.withAlpha(Theme.tile, 0.3) : "transparent")))
+                    border.width: row.selected || rowArea.containsMouse ? 1 : 0
+                    border.color: row.selected ? Theme.withAlpha(Theme.primary, 0.45) : Theme.withAlpha(Theme.outline, 0.22)
+                    Behavior on color { ColorAnimation { duration: Theme.ms(100) } }
                 }
                 Rectangle {
                     visible: row.selected
@@ -544,6 +571,7 @@ Item {
                     id: rowArea
                     anchors.fill: parent
                     hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     onClicked: (m) => {
                         if (row.isSect) {
@@ -578,10 +606,13 @@ Item {
                             anchors.leftMargin: row.depth * 26
                             spacing: 8
 
-                            Item {
-                                width: 22; height: 24
+                            Rectangle {
+                                width: 24; height: 24; radius: 6
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: tb.mode === "grouped"
+                                color: row.canExpand && chevArea.containsMouse
+                                       ? Theme.withAlpha(Theme.primary, 0.2) : "transparent"
+                                Behavior on color { ColorAnimation { duration: Theme.ms(100) } }
                                 Text {
                                     anchors.centerIn: parent
                                     visible: row.canExpand || row.isSect
@@ -589,14 +620,21 @@ Item {
                                     rotation: row.expanded ? 90 : 0
                                     font.family: Theme.iconFontFamily
                                     font.pixelSize: 15
-                                    color: Theme.subtext
+                                    color: row.isSect || chevArea.containsMouse ? Theme.primary : Theme.subtext
                                     Behavior on rotation { NumberAnimation { duration: Theme.ms(120) } }
+                                    Behavior on color { ColorAnimation { duration: Theme.ms(100) } }
                                 }
                                 MouseArea {
+                                    id: chevArea
                                     anchors.fill: parent
+                                    hoverEnabled: true
                                     enabled: row.canExpand
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: tb.toggleExpanded(row.key)
+                                    onClicked: {
+                                        tb.selKey = row.key;
+                                        tb.selRow = tb.snapshot(row.index);
+                                        tb.toggleExpanded(row.key);
+                                    }
                                 }
                             }
                             Item {

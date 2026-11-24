@@ -480,8 +480,5 @@ PanelWindow {
         }
     }
 
-    IpcHandler {
-        target: "sysinfo"
-        function toggle(): void { win.open = !win.open; }
-    }
+    // IPC gerenciado por shell.qml via LazyLoader.
 }

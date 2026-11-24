@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# rice-appimage-run — abre arquivos .AppImage com 1 clique (como no Windows):
+# dá permissão executável automaticamente e oferece integrar no menu de aplicativos.
+set -e
+
+file="$1"
+[ -f "$file" ] || exit 1
+abs="$(realpath "$file")"
+base="$(basename "$abs")"
+name="${base%.AppImage}"
+name="${name%.appimage}"
+chmod +x "$abs" 2>/dev/null || true
+
+apps_dir="$HOME/Applications"
+desktop_dir="$HOME/.local/share/applications"
+slug="$(echo "$name" | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9._-')"
+desktop_file="$desktop_dir/appimage-${slug}.desktop"
+
+# Se já estiver integrado em ~/Applications ou com .desktop, abre direto!
+if [[ "$abs" == "$apps_dir/"* ]] || [ -f "$desktop_file" ]; then
+    nohup "$abs" >/dev/null 2>&1 &
+    exit 0
+fi
+
+choice="run"
+if command -v kdialog >/dev/null 2>&1; then
+    if kdialog --title "Abrir aplicativo ($name)" \
+        --yes-label "Instalar no menu e abrir" \
+        --no-label "Só abrir agora" \
+        --yesno "Deseja adicionar \"$name\" ao menu de aplicativos (copia para ~/Applications) ou apenas abrir agora?"; then
+        choice="install"
+    else
+        rc=$?
+        [ "$rc" -eq 2 ] && exit 0
+        choice="run"
+    fi
+elif command -v zenity >/dev/null 2>&1; then
+    if zenity --question --title="Abrir aplicativo ($name)" \
+        --ok-label="Instalar no menu e abrir" \
+        --cancel-label="Só abrir agora" \
+        --text="Deseja adicionar \"$name\" ao menu de aplicativos ou apenas abrir agora?"; then
+        choice="install"
+    fi
+fi
+
+if [ "$choice" = "install" ]; then
+    mkdir -p "$apps_dir" "$desktop_dir"
+    dest="$apps_dir/$base"
+    cp -f "$abs" "$dest"
+    chmod +x "$dest"
+    cat > "$desktop_file" <<EOF
+[Desktop Entry]
+Type=Application
+Name=$name
+Exec="$dest"
+Icon=application-x-executable
+Categories=Utility;
+Terminal=false
+EOF
+    update-desktop-database "$desktop_dir" 2>/dev/null || true
+    notify-send -a "Rice" "Aplicativo adicionado" "$name já aparece no menu de aplicativos" 2>/dev/null || true
+    nohup "$dest" >/dev/null 2>&1 &
+else
+    nohup "$abs" >/dev/null 2>&1 &
+fi

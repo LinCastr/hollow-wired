@@ -79,10 +79,9 @@ PanelWindow {
     // desenhado exatamente em cima do lugar da dock (ambos na base, centrados),
     // então sem esse deslocamento os dois ficavam sobrepostos e a dock virava
     // uma faixa inalcançável atrás do launcher.
-    property real edgeY: height - Theme.frameThickness
+    property real edgeY: height - Theme.frameThickness - 8
         - (launcher.dockShown ? Theme.dockHeight + Theme.gap : 0)
-    Behavior on edgeY { NumberAnimation { duration: Theme.ms(240); easing.type: Easing.OutCubic } }
-    onEdgeYChanged: shape.requestPaint()
+    Behavior on edgeY { NumberAnimation { duration: Theme.ms(180); easing.type: Easing.OutCubic } }
 
     onOpenChanged: {
         if (open) {
@@ -95,14 +94,15 @@ PanelWindow {
             visible = true;
             list.currentIndex = 0;
             if (list.count > 0) list.positionViewAtIndex(0, ListView.Beginning);
+            input.forceActiveFocus();
             focusTimer.restart();
         } else {
             menuEntry = null;
             closeTimer.restart();
         }
     }
-    Timer { id: closeTimer; interval: 260; onTriggered: launcher.visible = false }
-    Timer { id: focusTimer; interval: 20; onTriggered: input.forceActiveFocus() }
+    Timer { id: closeTimer; interval: 185; onTriggered: launcher.visible = false }
+    Timer { id: focusTimer; interval: 16; onTriggered: if (launcher.open) input.forceActiveFocus() }
 
     // ================= busca e modos por prefixo =================
     property string query: ""
@@ -427,56 +427,35 @@ PanelWindow {
         onClicked: launcher.open = false
     }
 
-    // ================= painel =================
+    // ================= painel (GPU puro, zero Canvas de tela inteira) =================
     Item {
         id: root
         anchors.fill: parent
 
-        readonly property real radius: Theme.frameRadius
         readonly property real listH: Math.min(launcher.results.length, launcher.maxRows) * launcher.rowH
             + (launcher.results.length > 0 ? 12 : 44)
         readonly property real targetH: launcher.searchH + listH + 14
-        property real panelH: launcher.open ? targetH : 0
-        Behavior on panelH { NumberAnimation { duration: Theme.ms(280); easing.type: Easing.OutCubic } }
-        onPanelHChanged: shape.requestPaint()
-        Connections {
-            target: Theme
-            function onBackgroundChanged() { shape.requestPaint(); }
-        }
+        readonly property real panelH: targetH
 
-        Canvas {
-            id: shape
-            anchors.fill: parent
-            onPaint: {
-                const ctx = getContext("2d");
-                ctx.reset();
-                const h = root.panelH;
-                if (h < 0.5) return;
-                const R = root.radius, B = launcher.edgeY, T = B - h;
-                const L = (width - launcher.panelW) / 2, Rx = L + launcher.panelW;
-                const f = Math.min(R, h), c = Math.min(R, h / 2);
-                ctx.fillStyle = Theme.surface;
-                ctx.beginPath();
-                ctx.moveTo(L - f, B);
-                ctx.arc(L - f, B - f, f, Math.PI / 2, 0, true);
-                ctx.lineTo(L, T + c);
-                ctx.arc(L + c, T + c, c, Math.PI, 3 * Math.PI / 2, false);
-                ctx.lineTo(Rx - c, T);
-                ctx.arc(Rx - c, T + c, c, 3 * Math.PI / 2, 2 * Math.PI, false);
-                ctx.lineTo(Rx, B - f);
-                ctx.arc(Rx + f, B - f, f, Math.PI, Math.PI / 2, true);
-                ctx.closePath();
-                ctx.fill();
-            }
-        }
-
-        Item {
+        Rectangle {
             id: panelArea
-            x: (parent.width - launcher.panelW) / 2
-            y: launcher.edgeY - root.panelH
+            x: Math.round((parent.width - launcher.panelW) / 2)
+            y: Math.round(launcher.edgeY - height + (launcher.open ? 0 : 18))
             width: launcher.panelW
-            height: root.panelH
+            height: root.targetH
+            radius: Theme.radius + 6
+            color: Qt.rgba(Theme.background.r, Theme.background.g, Theme.background.b, 0.96)
+            border.width: 1
+            border.color: Theme.withAlpha(Theme.outline, 0.35)
+            opacity: launcher.open ? 1 : 0
+            scale: launcher.open ? 1 : 0.965
+            transformOrigin: Item.Bottom
             clip: true
+
+            Behavior on height { NumberAnimation { duration: Theme.ms(140); easing.type: Easing.OutCubic } }
+            Behavior on y { NumberAnimation { duration: Theme.ms(160); easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: Theme.ms(135); easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: Theme.ms(165); easing.type: Easing.OutCubic } }
 
             // engole cliques dentro do painel (não fecha)
             MouseArea {
@@ -485,14 +464,10 @@ PanelWindow {
                 onClicked: launcher.menuEntry = null
             }
 
-            // conteúdo preso na base: o painel "revela" subindo
+            // conteúdo interno
             Item {
                 id: content
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                height: root.targetH
-                opacity: root.panelH > 8 ? Math.min(1, root.panelH / Math.max(1, root.targetH)) : 0
+                anchors.fill: parent
 
                 // ---------- busca ----------
                 Rectangle {
@@ -857,13 +832,25 @@ PanelWindow {
                             }
                         }
 
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: 1
+                            radius: 14
+                            color: rowMouse.pressed ? Theme.withAlpha(Theme.primary, 0.24)
+                                 : (rowMouse.containsMouse && !rowItem.ListView.isCurrentItem ? Theme.withAlpha(Theme.tileHigh, 0.5) : "transparent")
+                            scale: rowMouse.pressed ? 0.985 : 1
+                            Behavior on color { ColorAnimation { duration: Theme.ms(90) } }
+                            Behavior on scale { NumberAnimation { duration: Theme.ms(85); easing.type: Easing.OutCubic } }
+                        }
+
                         MouseArea {
+                            id: rowMouse
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             onPositionChanged: mouse => {
-                                if (root.panelH >= root.targetH - 1 && !launcher.menuEntry && list.currentIndex !== rowItem.index)
+                                if (launcher.open && !launcher.menuEntry && list.currentIndex !== rowItem.index)
                                     list.currentIndex = rowItem.index;
                             }
                             onClicked: mouse => {
@@ -1005,9 +992,24 @@ PanelWindow {
                             launcher.open = false;
                         }
                     }
+                    PopAction {
+                        icon: Theme.icons.trash
+                        label: Theme.t("launcher.uninstall", "Desinstalar aplicativo")
+                        onActivated: {
+                            Quickshell.execDetached(["rice-app-uninstall", menu.e.id]);
+                            launcher.open = false;
+                        }
+                    }
                 }
             }
         }
+    }
+
+    GlobalShortcut {
+        appid: "quickshell"
+        name: "launcher"
+        description: Theme.t("launcher.shortcut_desc", "Abrir ou fechar o lançador de aplicativos")
+        onPressed: launcher.open = !launcher.open
     }
 
     IpcHandler {

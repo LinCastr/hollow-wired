@@ -1,14 +1,26 @@
 #!/usr/bin/env bash
 # rice-wallpaper-reload
-# Recarrega a camada do Waywallen (waywallen-layer-shell) adaptando à nova resolução/escala.
+# Recarrega a camada do Waywallen (waywallen-layer-shell) adaptando à nova
+# resolução/escala e aciona o auto-reparo se o protocolo divergir do Flatpak.
 set -e
 
-pkill -9 waywallen-layer-shell 2>/dev/null || true
+pkill -9 -x waywallen-layer-shell 2>/dev/null || true
 sleep 0.3
 
 sock="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/waywallen/display.sock"
 binary="$HOME/.local/bin/waywallen-layer-shell"
+fixer="$HOME/.local/bin/rice-waywallen-fix"
 
 if [ -S "$sock" ] && [ -x "$binary" ]; then
     nohup "$binary" --socket "$sock" >/dev/null 2>&1 &
+fi
+
+# Confere em segundo plano se a camada permaneceu viva e compatível com o daemon.
+if [ -x "$fixer" ]; then
+    (
+        sleep 2
+        if ! "$fixer" --check --quiet >/dev/null 2>&1; then
+            "$fixer" --auto >/dev/null 2>&1 || true
+        fi
+    ) >/dev/null 2>&1 &
 fi

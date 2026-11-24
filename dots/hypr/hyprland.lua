@@ -394,7 +394,7 @@ hl.on("hyprland.start", function()
     -- hl.exec_cmd("swayosd-server")
 
     -- Hub do relógio (novo, em Quickshell — a versão em eww foi aposentada).
-    hl.exec_cmd("quickshell")
+    hl.exec_cmd("bash -c 'if [ -f /usr/share/glvnd/egl_vendor.d/50_mesa.json ] && grep -qE \"0x8086|0x1002\" /sys/class/drm/card*/device/vendor 2>/dev/null; then exec env __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json quickshell; else exec quickshell; fi'")
 
     -- Histórico de clipboard (cliphist): guarda texto e imagem copiados.
     -- Picker no Super+V (ver KEYBINDINGS).
@@ -705,7 +705,7 @@ hl.bind(mainMod .. " + SHIFT + F1", hl.dsp.exec_cmd("quickshell ipc call cheatsh
 hl.bind(mainMod .. " + Escape", hl.dsp.exec_cmd("rice-task-manager"))
 hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd("rice-task-manager"))
 -- Super+I = Painel de Configurações Visuais do Rice (VisualConfigPanel.qml)
-hl.bind(mainMod .. " + I", hl.dsp.exec_cmd("quickshell ipc call visualconfig toggle"))
+hl.bind(mainMod .. " + I", hl.dsp.global("quickshell:visualconfig"))
 -- Super+V = histórico do clipboard nativo no Quickshell (Clipboard.qml)
 hl.bind(mainMod .. " + V", hl.dsp.exec_cmd("quickshell ipc call clipboard toggle"))
 -- Super+Ctrl+V = abre direto na aba de Favoritos da área de transferência
@@ -720,8 +720,8 @@ hl.bind(mainMod .. " + CTRL + A", hl.dsp.exec_cmd("quickshell ipc call ai toggle
 hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("quickshell ipc call notif open"))
 hl.bind(mainMod .. " + SHIFT + N", hl.dsp.exec_cmd("quickshell ipc call notif toggleDnd"))
 hl.bind(mainMod .. " + SHIFT + V", hl.dsp.window.float({ action = "toggle" }))
-hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu))
-hl.bind(mainMod .. " + SUPER_L", hl.dsp.exec_cmd(menu), { release = true })
+hl.bind(mainMod .. " + R", hl.dsp.global("quickshell:launcher"))
+hl.bind(mainMod .. " + SUPER_L", hl.dsp.global("quickshell:launcher"), { release = true })
 -- Super + P: modo das telas (só notebook, duplicar, estender, só a externa),
 -- como o Win + P. O pseudo-tiling que morava aqui foi para Super + Shift + P.
 hl.bind(mainMod .. " + P", hl.dsp.exec_cmd("quickshell ipc call displaymode toggle"))
@@ -1071,8 +1071,13 @@ do
         f:close()
     end
 end
-hl.bind(discordKeys.mute, toggle_discord_mute, { locked = true })
-hl.bind(discordKeys.deafen, toggle_discord_deafen, { locked = true })
+-- Hyprland 0.57 passa a casar o Mod2 do Num_Lock ligado: com ele ativo o bind
+-- simples não dispara. Registra também a variante com MOD2 (o debounce evita
+-- disparo duplo).
+for _, spec in ipairs({ { discordKeys.mute, toggle_discord_mute }, { discordKeys.deafen, toggle_discord_deafen } }) do
+    hl.bind(spec[1], spec[2], { locked = true })
+    hl.bind("MOD2 + " .. spec[1], spec[2], { locked = true })
+end
 -- Para o `rice-discord-binds toggle-mute|toggle-deafen` (via hyprctl eval).
 rice_discord_mute = toggle_discord_mute
 rice_discord_deafen = toggle_discord_deafen

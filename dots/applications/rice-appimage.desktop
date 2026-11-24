@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Abrir AppImage (Hollow-Wired)
+Name[en]=Open AppImage (Hollow-Wired)
+Comment=Executa arquivos .AppImage e oferece integrar ao menu
+Comment[en]=Run .AppImage files and optionally add them to the menu
+Exec=rice-appimage-run %f
+Icon=application-x-executable
+MimeType=application/x-iso9660-appimage;application/vnd.appimage;
+NoDisplay=true
+Terminal=false

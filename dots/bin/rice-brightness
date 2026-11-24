@@ -119,22 +119,29 @@ def get(name):
 
 
 def set_(name, spec):
-    cur = get(name)
-    if cur is None:
-        return None
     if spec.startswith(("+", "-")):
+        cur = get(name)
+        if cur is None:
+            return None
         val = cur + int(spec)
     else:
-        val = int(spec)
+        try:
+            val = int(round(float(spec)))
+        except ValueError:
+            return None
     val = max(1, min(100, val))
     if is_internal(name):
-        run(["brightnessctl", "-q", "set", "%d%%" % val], 3)
-        return backlight_get()
-    bus = ddc_buses().get(name)
+        rc, _ = run(["brightnessctl", "-q", "set", "%d%%" % val], 3)
+        if rc != 0:
+            return None
+        return backlight_get() or val
+    bus = ddc_buses().get(name) or ddc_buses(refresh=True).get(name)
     if not bus:
         return None
     # --noverify: o monitor demora a refletir; conferir dobrava o tempo.
-    run(["ddcutil", "--bus", bus, "--noverify", "setvcp", "10", str(val)], 10)
+    rc, _ = run(["ddcutil", "--bus", bus, "--noverify", "setvcp", "10", str(val)], 10)
+    if rc != 0:
+        return None
     cache = load(CACHE)
     cache[name] = {"v": val, "t": time.time()}
     store(CACHE, cache)

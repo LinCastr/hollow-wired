@@ -250,6 +250,13 @@ QtObject {
             dock: { enabled: true, position: "bottom", autohide: false, fullWidth: true },
             sidebar: { enabled: false, position: "right", autohide: true }
         },
+        // Estilo KDE Plasma 6: dock/painel inferior flutuante sempre visível
+        // com área de notificação integrada, mais barra superior limpa.
+        kde: {
+            bar: { enabled: true, position: "top", autohide: false, workspaceCount: 9, showTitle: true },
+            dock: { enabled: true, position: "bottom", autohide: false, fullWidth: false },
+            sidebar: { enabled: false, position: "right", autohide: true }
+        },
         sidebar: {
             bar: { enabled: true, position: "left", autohide: false, workspaceCount: 9, showTitle: false },
             dock: { enabled: true, position: "bottom", autohide: true, fullWidth: false },

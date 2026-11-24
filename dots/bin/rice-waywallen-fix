@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""rice-waywallen-fix — detecta e corrige automaticamente problemas no waywallen-layer-shell.
+
+Quando o Flatpak org.waywallen.waywallen atualiza o protocolo de display
+(ex.: "client protocol v8 not supported; daemon accepts [9..=9]"), o binário
+~/.local/bin/waywallen-layer-shell fica incompatível e a tela fica preta.
+
+Uso:
+  rice-waywallen-fix --check   # apenas diagnostica (exit 0 ok, 10 protocolo, 11 ausente, 12 parado)
+  rice-waywallen-fix --auto    # repara se necessário (reinicia ou baixa release compatível)
+  rice-waywallen-fix --force   # força o download da release mais nova do waywallen-display
+"""
+import argparse
+import json
+import os
+import platform
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+HOME = os.path.expanduser("~")
+BIN_DIR = os.path.join(HOME, ".local", "bin")
+BINARY = os.path.join(BIN_DIR, "waywallen-layer-shell")
+BACKUP = BINARY + ".bak"
+LOG_PATH = os.path.join(
+    HOME,
+    ".var/app/org.waywallen.waywallen/.local/state/waywallen/logs/daemon/waywallen-current.log",
+)
+RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+SOCK_PATH = os.path.join(RUNTIME_DIR, "waywallen", "display.sock")
+LOCK_PATH = os.path.join(RUNTIME_DIR, "hollow-wired", "waywallen-fix.lock")
+GITHUB_RELEASES = "https://api.github.com/repos/waywallen/waywallen-display/releases"
+
+PROTO_ERR_RE = re.compile(
+    r"(client protocol v\d+ not supported|daemon accepts \[|protocol .*mismatch|unsupported protocol)",
+    re.IGNORECASE,
+)
+HEALTHY_RE = re.compile(
+    r"(NegotiateBuffers|BindBuffers cached|spawned renderer|display connected)",
+    re.IGNORECASE,
+)
+
+
+def sh(cmd, timeout=15):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, r.stdout, r.stderr
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 1, "", str(exc)
+
+
+def has_waywallen_flatpak():
+    if not shutil.which("flatpak"):
+        return False
+    rc, _, _ = sh(["flatpak", "info", "org.waywallen.waywallen"], timeout=10)
+    return rc == 0
+
+
+def find_layer_pids():
+    """Encontra PIDs reais do waywallen-layer-shell sem usar pkill -f."""
+    pids = []
+    try:
+        for entry in os.listdir("/proc"):
+            if not entry.isdigit():
+                continue
+            pid = int(entry)
+            if pid == os.getpid():
+                continue
+            try:
+                with open(f"/proc/{pid}/cmdline", "rb") as f:
+                    raw = f.read()
+                parts = [p.decode("utf-8", "ignore") for p in raw.split(b"\0") if p]
+                if not parts:
+                    continue
+                exe_name = os.path.basename(parts[0])
+                if exe_name == "waywallen-layer-shell":
+                    pids.append(pid)
+            except OSError:
+                continue
+    except OSError:
+        pass
+    return pids
+
+
+def read_log_tail(max_bytes=65536):
+    if not os.path.isfile(LOG_PATH):
+        return ""
+    try:
+        size = os.path.getsize(LOG_PATH)
+        with open(LOG_PATH, "rb") as f:
+            if size > max_bytes:
+                f.seek(size - max_bytes)
+            return f.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
+def log_has_active_protocol_mismatch():
+    """Retorna (bool, ultima_linha_erro) se o erro de protocolo for mais novo que a última cena ok."""
+    tail = read_log_tail()
+    if not tail:
+        return False, ""
+    last_err_idx = -1
+    last_err_line = ""
+    last_ok_idx = -1
+    lines = tail.splitlines()
+    for idx, line in enumerate(lines):
+        if PROTO_ERR_RE.search(line):
+            last_err_idx = idx
+            last_err_line = line.strip()
+        elif HEALTHY_RE.search(line):
+            last_ok_idx = idx
+    return last_err_idx > last_ok_idx, last_err_line
+
+
+def diagnose():
+    if not has_waywallen_flatpak():
+        return 0, "waywallen Flatpak não instalado"
+    if not (os.path.isfile(BINARY) and os.access(BINARY, os.X_OK)):
+        return 11, "binário waywallen-layer-shell ausente em ~/.local/bin"
+    mismatch, err_line = log_has_active_protocol_mismatch()
+    if mismatch:
+        return 10, f"protocolo incompatível com o daemon: {err_line}"
+    if os.path.exists(SOCK_PATH) and not find_layer_pids():
+        return 12, "daemon ativo mas waywallen-layer-shell está parado"
+    return 0, "waywallen-layer-shell saudável"
+
+
+def restart_layer_shell():
+    for pid in find_layer_pids():
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+    time.sleep(0.35)
+    for pid in find_layer_pids():
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+    if not os.path.exists(SOCK_PATH):
+        # Tenta garantir o daemon ativo antes da camada.
+        subprocess.Popen(
+            ["flatpak", "run", "org.waywallen.waywallen", "--no-ui"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        for _ in range(20):
+            if os.path.exists(SOCK_PATH):
+                break
+            time.sleep(0.25)
+    if os.path.exists(SOCK_PATH) and os.access(BINARY, os.X_OK):
+        subprocess.Popen(
+            [BINARY, "--socket", SOCK_PATH],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        time.sleep(1.5)
+        return bool(find_layer_pids())
+    return False
+
+
+def download_latest_binary():
+    arch = platform.machine().lower()
+    arch_tags = ["x86_64", "amd64"] if arch in ("x86_64", "amd64") else [arch]
+    req = urllib.request.Request(
+        GITHUB_RELEASES + "?per_page=8",
+        headers={"User-Agent": "hollow-wired-rice-waywallen-fix"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            releases = json.loads(resp.read().decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        print(f"erro ao consultar releases do waywallen-display: {exc}", file=sys.stderr)
+        return False
+
+    asset_url = None
+    asset_name = ""
+    release_tag = ""
+    for rel in releases:
+        if rel.get("draft"):
+            continue
+        for asset in rel.get("assets", []):
+            name = asset.get("name", "")
+            low = name.lower()
+            if "waywallen-layer-shell" not in low:
+                continue
+            if any(low.endswith(ext) for ext in (".sha256", ".sig", ".asc", ".txt", ".tar.gz", ".zip")):
+                continue
+            if any(tag in low for tag in arch_tags):
+                asset_url = asset.get("browser_download_url")
+                asset_name = name
+                release_tag = rel.get("tag_name", "")
+                break
+        if asset_url:
+            break
+
+    if not asset_url:
+        print("nenhum binário compatível encontrado nas releases do waywallen-display", file=sys.stderr)
+        return False
+
+    os.makedirs(BIN_DIR, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(prefix=".waywallen-layer-shell.", dir=BIN_DIR)
+    os.close(fd)
+    try:
+        dl_req = urllib.request.Request(asset_url, headers={"User-Agent": "hollow-wired-rice-waywallen-fix"})
+        with urllib.request.urlopen(dl_req, timeout=60) as resp, open(tmp_path, "wb") as out:
+            shutil.copyfileobj(resp, out)
+
+        size = os.path.getsize(tmp_path)
+        with open(tmp_path, "rb") as f:
+            magic = f.read(4)
+        if magic != b"\x7fELF" or size < 200_000:
+            raise ValueError(f"download inválido ({asset_name}, {size} bytes)")
+
+        os.chmod(tmp_path, 0o755)
+        if os.path.isfile(BINARY):
+            try:
+                shutil.copy2(BINARY, BACKUP)
+            except OSError:
+                pass
+        # Troca atômica evita ETXTBSY mesmo com o binário antigo em execução.
+        os.replace(tmp_path, BINARY)
+        print(f"waywallen-layer-shell atualizado para {release_tag} ({asset_name})")
+        return True
+    except Exception as exc:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        print(f"falha ao baixar waywallen-layer-shell: {exc}", file=sys.stderr)
+        return False
+
+
+def acquire_cooldown(seconds=30):
+    os.makedirs(os.path.dirname(LOCK_PATH), exist_ok=True)
+    now = time.time()
+    try:
+        if os.path.isfile(LOCK_PATH):
+            with open(LOCK_PATH) as f:
+                last = float(f.read().strip() or "0")
+            if now - last < seconds:
+                return False
+    except (OSError, ValueError):
+        pass
+    try:
+        with open(LOCK_PATH, "w") as f:
+            f.write(str(now))
+    except OSError:
+        pass
+    return True
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Auto-reparo do waywallen-layer-shell")
+    parser.add_argument("--check", action="store_true", help="somente verifica e imprime status")
+    parser.add_argument("--auto", action="store_true", help="verifica e repara automaticamente")
+    parser.add_argument("--force", action="store_true", help="baixa a versão mais recente e reinicia")
+    parser.add_argument("--quiet", action="store_true", help="suprime saída quando saudável")
+    args = parser.parse_args()
+
+    code, msg = diagnose()
+    if args.check:
+        if not args.quiet or code != 0:
+            print(msg)
+        return code
+
+    if args.force:
+        if not download_latest_binary():
+            return 1
+        ok = restart_layer_shell()
+        return 0 if ok else 1
+
+    if code == 0:
+        if not args.quiet:
+            print(msg)
+        return 0
+
+    if not acquire_cooldown(20):
+        return 0
+
+    print(f"detectado problema: {msg}")
+    if code == 12:
+        if restart_layer_shell():
+            mismatch, _ = log_has_active_protocol_mismatch()
+            if not mismatch:
+                print("waywallen-layer-shell reiniciado com sucesso")
+                return 0
+            code = 10
+
+    if code in (10, 11):
+        if not download_latest_binary():
+            return 1
+        if restart_layer_shell():
+            mismatch, err = log_has_active_protocol_mismatch()
+            if not mismatch:
+                print("waywallen-layer-shell reparado e conectado")
+                return 0
+            print(f"aviso: protocolo ainda reportou erro após atualização: {err}", file=sys.stderr)
+            return 1
+        return 1
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

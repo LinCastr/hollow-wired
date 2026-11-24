@@ -19,9 +19,16 @@ pkill -9 -x "$names" 2>/dev/null || true
 pkill -x waybar 2>/dev/null || true
 sleep 0.3
 
+# Em sistemas híbridos (Intel/AMD + NVIDIA), mantém o Quickshell só na Mesa/iGPU
+# para não carregar libnvidia-egl/gpucomp (+200MB RAM) nem acordar a dGPU.
+qs_env=()
+if [ -f /usr/share/glvnd/egl_vendor.d/50_mesa.json ] && grep -qE "0x8086|0x1002" /sys/class/drm/card*/device/vendor 2>/dev/null; then
+    qs_env=(env __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json)
+fi
+
 # Nunca sobe um segundo: se algo ainda estiver vivo, não duplica.
 if ! pgrep -x "$names" >/dev/null 2>&1; then
-    quickshell -d >/dev/null 2>&1 || (nohup quickshell >/dev/null 2>&1 & disown)
+    "${qs_env[@]}" quickshell -d >/dev/null 2>&1 || (nohup "${qs_env[@]}" quickshell >/dev/null 2>&1 & disown)
 fi
 if [ -f "$HOME/.config/waybar/config.jsonc" ] && chop grep -qE "^[[:space:]]*hl.exec_cmd\(\"waybar\"\)" "$HOME/.config/hypr/hyprland.lua"; then
     nohup waybar >/dev/null 2>&1 & disown

@@ -86,3 +86,11 @@ TaskMenu 1.0 TaskMenu.qml
 ThemePalette 1.0 ThemePalette.qml
 DisplayMode 1.0 DisplayMode.qml
 AppMixer 1.0 AppMixer.qml
+UiCard 1.0 UiCard.qml
+UiButton 1.0 UiButton.qml
+UiToggle 1.0 UiToggle.qml
+UiOptionRow 1.0 UiOptionRow.qml
+singleton LockConfig 1.0 LockConfig.qml
+SettingsLockPreviewTab 1.0 SettingsLockPreviewTab.qml
+SettingsShortcutsTab 1.0 SettingsShortcutsTab.qml
+PhysicsCables 1.0 PhysicsCables.qml

@@ -103,17 +103,34 @@ PanelWindow {
 
     // ================= apps =================
     // Força reavaliação reativa quando DesktopEntries terminar de indexar os apps
-    readonly property int _appsLoaded: DesktopEntries.applications.values.length
+    // Um rescan (Discord/Steam/guardian reescrevem .desktop) pode passar por um
+    // estado transitório em que o atalho do sistema vence o do usuário; o
+    // contador só avisa depois que a lista assentou, para o ícone ser relido.
+    property int _appsRev: 0
+    readonly property string _appsLoaded: DesktopEntries.applications.values.length + ":" + _appsRev
+    Connections {
+        target: DesktopEntries.applications
+        function onValuesChanged() { appsSettle.restart(); }
+    }
+    Timer { id: appsSettle; interval: 600; onTriggered: dock._appsRev++ }
 
-    function entryFor(appId) {
+    function entryFor(appId, title) {
         if (!appId) return null;
-        return DockConfig.entryForWindow(appId);
+        return DockConfig.entryForWindow(appId, title || "");
+    }
+    function itemKey(t) {
+        if (!t) return "";
+        const serial = DockConfig.rpcs3Serial(t.title);
+        if (serial) return "rpcs3:" + serial;
+        const e = dock.entryFor(t.appId, t.title);
+        if (e) return e.id;
+        if (t.appId === "AppRun" && t.title) return "AppRun:" + t.title;
+        return t.appId || "";
     }
     function windowsOf(key) {
         return ToplevelManager.toplevels.values.filter(t => {
             if (t.appId === "dropterm") return false;
-            const e = dock.entryFor(t.appId);
-            return (e ? e.id : t.appId) === key;
+            return dock.itemKey(t) === key;
         });
     }
     // Lista de itens: fixados (na ordem) + abertos não fixados.
@@ -122,33 +139,45 @@ PanelWindow {
         const out = [];
         const seen = {};
         for (const id of DockConfig.pins) {
-            const e = dock.entryFor(id);
+            const e = dock.entryFor(id, "");
             if (e && !seen[e.id]) {
                 seen[e.id] = true;
-                out.push({ key: e.id, entry: e, pinned: true });
+                out.push({ key: e.id, eid: e.id, pinned: true });
             }
         }
         for (const t of ToplevelManager.toplevels.values) {
             if (t.appId === "dropterm" || t.appId === "") continue;
-            const e = dock.entryFor(t.appId);
-            const key = e ? e.id : t.appId;
+            const key = dock.itemKey(t);
+            const serial = DockConfig.rpcs3Serial(t.title);
+            const e = serial ? null : dock.entryFor(t.appId, t.title);
             if (!seen[key]) {
                 seen[key] = true;
-                out.push({ key: key, entry: e, pinned: false, appId: t.appId, title: t.title });
+                out.push({ key: key, eid: e ? e.id : "", pinned: false, appId: t.appId, title: t.title });
             }
         }
         return out;
     }
     readonly property int pinnedCount: items.filter(i => i.pinned).length
 
+    // O modelo do Repeater vira QVariantMap: guardar o DesktopEntry (QObject)
+    // ali deixava ponteiro solto quando o DesktopEntries reescaneava — SIGSEGV
+    // em QV4::ExecutionEngine::fromData. Guarda só o id e resolve na hora.
+    function entryOf(item) {
+        return item && item.eid ? DesktopEntries.byId(item.eid) : null;
+    }
     function iconFor(item) {
-        if (item.entry) return DockConfig.iconSource(item.entry.icon, item.appId || "");
-        return DockConfig.iconForWindow(item.appId || "");
+        const _ = dock._appsLoaded;
+        const serial = DockConfig.rpcs3Serial(item.title);
+        if (serial) return DockConfig.iconForWindow(item.appId || "", item.title);
+        const ent = dock.entryOf(item);
+        if (ent) return DockConfig.iconSource(ent.icon, item.appId || "");
+        return DockConfig.iconForWindow(item.appId || "", item.title);
     }
     function activateItem(item) {
         const wins = windowsOf(item.key);
         if (wins.length === 0) {
-            DockConfig.launch(item.entry);
+            const ent = dock.entryOf(item);
+            if (ent) DockConfig.launch(ent);
             return;
         }
         // várias janelas: vai pra próxima depois da ativa
@@ -335,9 +364,14 @@ PanelWindow {
                     Rectangle {
                         anchors.fill: parent
                         anchors.margins: 2
-                        radius: 14
-                        color: launcherArea.containsMouse ? dock.pal.tileHigh : "transparent"
-                        Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
+                        radius: ShellCustomization.controlRadius
+                        color: launcherArea.pressed ? Theme.withAlpha(dock.pal.primary, 0.28)
+                             : (launcherArea.containsMouse ? dock.pal.tileHigh : "transparent")
+                        border.width: launcherArea.containsMouse ? 1 : 0
+                        border.color: Theme.withAlpha(dock.pal.primary, 0.5)
+                        scale: launcherArea.pressed ? ShellCustomization.pressScale : (launcherArea.containsMouse ? 1.06 : 1)
+                        Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
+                        Behavior on scale { NumberAnimation { duration: Theme.ms(100); easing.type: Easing.OutCubic } }
                     }
 
                     AnimatedImage {
@@ -555,7 +589,7 @@ PanelWindow {
                                     const w = wins.find(t => t.activated) || wins[0];
                                     if (w) w.close();
                                 } else if (mouse.button === Qt.MiddleButton) {
-                                    DockConfig.launch(app.modelData.entry);
+                                    DockConfig.launch(dock.entryOf(app.modelData));
                                 } else {
                                     dock.activateItem(app.modelData);
                                 }
@@ -825,7 +859,7 @@ PanelWindow {
 
                     PopTitle {
                         Layout.fillWidth: true
-                        text: appPop.item ? DockConfig.nameForWindow(appPop.item.appId || "", appPop.item.title || "", appPop.item.entry) : ""
+                        text: appPop.item ? DockConfig.nameForWindow(appPop.item.appId || "", appPop.item.title || "", dock.entryOf(appPop.item)) : ""
                         elide: Text.ElideRight
                     }
                     PopText {
@@ -889,13 +923,13 @@ PanelWindow {
 
                     PopAction {
                         Layout.topMargin: 4
-                        visible: appPop.item && appPop.item.entry && appPop.wins.length > 0
+                        visible: appPop.item && dock.entryOf(appPop.item) && appPop.wins.length > 0
                         icon: Theme.icons.plus
                         label: Theme.t("dock.new_window", "Nova janela")
-                        onActivated: DockConfig.launch(appPop.item.entry)
+                        onActivated: DockConfig.launch(dock.entryOf(appPop.item))
                     }
                     PopAction {
-                        visible: appPop.item && appPop.item.entry
+                        visible: appPop.item && dock.entryOf(appPop.item)
                         icon: Theme.icons.pin
                         selected: appPop.item && appPop.item.pinned
                         label: appPop.item && appPop.item.pinned ? Theme.t("launcher.unpin_dock", "Desafixar da dock") : Theme.t("launcher.pin_dock", "Fixar na dock")

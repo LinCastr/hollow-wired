@@ -58,7 +58,9 @@ PanelWindow {
     // Abre no Guia de Atalhos, o primeiro da categoria Ajuda.
     // (A aba 19 "Jeito de Usar" — estilo Windows — está guardada: fora do
     // menu até o modo ficar estável.)
-    property int currentTab: 15
+    property int currentTab: 20
+    property string highlightedOption: ""
+    Timer { id: highlightClearTimer; interval: 6000; onTriggered: win.highlightedOption = "" }
 
     // Fastfetch
     property var ffConfig: ({})
@@ -1932,82 +1934,103 @@ PanelWindow {
         }
     }
 
-    // ---------------- visual novo (menos caixas, um destaque só) ----------------
-    // Título de grupo: pequeno, maiúsculo e neutro. A cor forte fica só para o
-    // que está selecionado e para a ação principal da aba.
+    // ---------------- visual moderno (cards arredondados limpos + feedback tátil) ----------------
     component GroupLabel: Text {
         Layout.fillWidth: true
-        Layout.topMargin: 10
+        Layout.alignment: Qt.AlignLeft
+        Layout.topMargin: 12
+        Layout.leftMargin: 4
         font.family: Theme.fontFamily
         font.pixelSize: 11
         font.weight: Font.DemiBold
-        font.letterSpacing: 1.2
+        font.letterSpacing: 1.1
         font.capitalization: Font.AllUppercase
-        color: Theme.withAlpha(Theme.subtext, 0.75)
+        color: Theme.withAlpha(Theme.subtext, 0.82)
     }
 
-    // Bloco de opções: um fundo só para o grupo inteiro, linhas separadas por
-    // um fio — em vez de cada opção ser uma caixa com contorno.
+    // Bloco de opções em cartão arredondado adaptável ao estilo visual
     component OptionGroup: Rectangle {
         default property alias rows: groupCol.data
         Layout.fillWidth: true
-        implicitHeight: groupCol.implicitHeight + 8
-        radius: 12
-        color: Theme.withAlpha(Theme.tile, 0.55)
+        implicitHeight: groupCol.implicitHeight + 12
+        radius: ShellCustomization.cardRadius
+        color: Theme.withAlpha(Theme.tile, 0.72)
+        border.width: ShellCustomization.cardBorderW
+        border.color: ShellCustomization.isPop
+            ? Theme.withAlpha(Theme.primary, 0.48)
+            : Theme.withAlpha(Theme.outline, 0.24)
+        Behavior on radius { NumberAnimation { duration: Theme.ms(140) } }
         ColumnLayout {
             id: groupCol
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.topMargin: 4
-            spacing: 0
+            anchors.topMargin: 6
+            spacing: 2
         }
     }
 
     component RowDivider: Rectangle {
         Layout.fillWidth: true
         Layout.leftMargin: 16
+        Layout.rightMargin: 16
         Layout.preferredHeight: 1
-        color: Theme.withAlpha(Theme.outline, 0.32)
+        color: Theme.withAlpha(Theme.outline, 0.22)
     }
 
-    // Linha de opção: texto à esquerda, controle à direita (filho padrão).
-    component OptionRow: RowLayout {
+    // Linha de opção alinhada à esquerda com hover suave
+    component OptionRow: Rectangle {
         id: orow
         property string title: ""
         property string subtitle: ""
         default property alias control: orowSlot.data
         Layout.fillWidth: true
-        Layout.leftMargin: 16
-        Layout.rightMargin: 16
-        Layout.topMargin: 11
-        Layout.bottomMargin: 11
-        spacing: 16
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 2
-            Text {
+        Layout.leftMargin: 6
+        Layout.rightMargin: 6
+        implicitHeight: Math.max(48, orowLayout.implicitHeight + 18)
+        radius: ShellCustomization.controlRadius
+        color: orowHover.hovered ? Theme.withAlpha(Theme.tileHigh, 0.65) : "transparent"
+        Behavior on color { ColorAnimation { duration: Theme.ms(105) } }
+        HoverHandler { id: orowHover }
+
+        RowLayout {
+            id: orowLayout
+            anchors.fill: parent
+            anchors.leftMargin: 12
+            anchors.rightMargin: 12
+            anchors.topMargin: 9
+            anchors.bottomMargin: 9
+            spacing: 16
+            ColumnLayout {
                 Layout.fillWidth: true
-                text: orow.title
-                font.family: Theme.fontFamily
-                font.pixelSize: 13
-                color: Theme.textColor
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 2
+                Text {
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignLeft
+                    text: orow.title
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
+                    color: Theme.textColor
+                }
+                Text {
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignLeft
+                    visible: orow.subtitle !== ""
+                    text: orow.subtitle
+                    wrapMode: Text.WordWrap
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    color: Theme.withAlpha(Theme.subtext, 0.85)
+                }
             }
-            Text {
-                Layout.fillWidth: true
-                visible: orow.subtitle !== ""
-                text: orow.subtitle
-                wrapMode: Text.WordWrap
-                font.family: Theme.fontFamily
-                font.pixelSize: 11
-                color: Theme.withAlpha(Theme.subtext, 0.8)
+            Item {
+                id: orowSlot
+                Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                implicitWidth: childrenRect.width
+                implicitHeight: childrenRect.height
             }
-        }
-        Item {
-            id: orowSlot
-            Layout.alignment: Qt.AlignVCenter
-            implicitWidth: childrenRect.width
-            implicitHeight: childrenRect.height
         }
     }
 
@@ -2016,51 +2039,42 @@ PanelWindow {
         property string subtitle: ""
         Layout.fillWidth: true
         spacing: 2
-        Text { Layout.fillWidth: true; text: parent.title; font.family: Theme.fontFamily; font.pixelSize: 13; color: Theme.textColor }
-        Text { Layout.fillWidth: true; visible: parent.subtitle !== ""; text: parent.subtitle; wrapMode: Text.WordWrap; font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.withAlpha(Theme.subtext, 0.8) }
+        Text { Layout.fillWidth: true; Layout.alignment: Qt.AlignLeft; text: parent.title; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.Medium; color: Theme.textColor }
+        Text { Layout.fillWidth: true; Layout.alignment: Qt.AlignLeft; visible: parent.subtitle !== ""; text: parent.subtitle; wrapMode: Text.WordWrap; font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.withAlpha(Theme.subtext, 0.85) }
     }
 
-    // Toggle dentro de um OptionGroup (mesma chave do CfgToggle, com a linha).
+    // Toggle dentro de um OptionGroup usando UiToggle tátil (clicar na linha também alterna)
     component OptionToggle: OptionRow {
         id: otg
         property bool checked: false
         signal toggled(bool nextVal)
-        Rectangle {
-            width: 40
-            height: 22
-            radius: 11
-            color: otg.checked ? Theme.primary : Theme.tileHigh
-            Behavior on color { ColorAnimation { duration: Theme.ms(140) } }
-            Rectangle {
-                width: 16; height: 16; radius: 8
-                anchors.verticalCenter: parent.verticalCenter
-                x: otg.checked ? parent.width - width - 3 : 3
-                color: otg.checked ? Theme.background : Theme.subtext
-                Behavior on x { NumberAnimation { duration: Theme.ms(140); easing.type: Easing.OutCubic } }
-            }
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: otg.toggled(!otg.checked)
-            }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: otg.toggled(!otg.checked)
+        }
+        UiToggle {
+            checked: otg.checked
+            onToggled: v => otg.toggled(v)
         }
     }
 
-    // Seletor segmentado: uma trilha só, a opção ativa "levanta". Neutro — sem
-    // contorno colorido por opção.
+    // Seletor segmentado tátil com borda sutil e hover nítido
     component Segmented: Rectangle {
         id: seg
         property var options: []        // [{ value, label }]
         property var current
         signal picked(var value)
-        implicitWidth: segRow.implicitWidth + 6
-        implicitHeight: 32
-        radius: 9
-        color: Theme.withAlpha(Theme.background, 0.55)
+        implicitWidth: segRow.implicitWidth + 8
+        implicitHeight: 34
+        radius: ShellCustomization.controlRadius
+        color: Theme.withAlpha(Theme.background, 0.58)
+        border.width: 1
+        border.color: Theme.withAlpha(Theme.outline, 0.24)
         Row {
             id: segRow
             anchors.centerIn: parent
-            spacing: 2
+            spacing: 3
             Repeater {
                 model: seg.options
                 delegate: Rectangle {
@@ -2069,9 +2083,16 @@ PanelWindow {
                     readonly property bool active: seg.current === segItem.modelData.value
                     width: segText.implicitWidth + 24
                     height: 26
-                    radius: 7
-                    color: segItem.active ? Theme.tileHigh : (segArea.containsMouse ? Theme.withAlpha(Theme.tileHigh, 0.45) : "transparent")
-                    Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
+                    radius: Math.max(4, ShellCustomization.controlRadius - 3)
+                    color: segItem.active
+                        ? Theme.withAlpha(Theme.primary, 0.22)
+                        : (segArea.pressed ? Theme.withAlpha(Theme.primary, 0.14)
+                           : (segArea.containsMouse ? Theme.withAlpha(Theme.tileHigh, 0.72) : "transparent"))
+                    border.width: segItem.active ? 1 : 0
+                    border.color: Theme.withAlpha(Theme.primary, 0.65)
+                    scale: segArea.pressed ? ShellCustomization.pressScale : 1
+                    Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
+                    Behavior on scale { NumberAnimation { duration: Theme.ms(85); easing.type: Easing.OutCubic } }
                     Text {
                         id: segText
                         anchors.centerIn: parent
@@ -2079,7 +2100,8 @@ PanelWindow {
                         font.family: Theme.fontFamily
                         font.pixelSize: 12
                         font.weight: segItem.active ? Font.DemiBold : Font.Normal
-                        color: segItem.active ? Theme.textColor : Theme.subtext
+                        color: segItem.active || segArea.containsMouse ? Theme.textColor : Theme.subtext
+                        Behavior on color { ColorAnimation { duration: Theme.ms(100) } }
                     }
                     MouseArea {
                         id: segArea
@@ -2096,30 +2118,30 @@ PanelWindow {
     component SectionHeader: ColumnLayout {
         property string title: ""
         property string subtitle: ""
-        // quiet: o estilo novo (título pequeno, maiúsculo e neutro), usado nas
-        // abas já redesenhadas.
         property bool quiet: true
         Layout.fillWidth: true
         Layout.topMargin: quiet ? 10 : 0
         spacing: quiet ? 4 : 2
 
         Text {
+            Layout.alignment: Qt.AlignLeft
             text: parent.title
             font.family: Theme.fontFamily
             font.pixelSize: parent.quiet ? 11 : 15
             font.weight: Font.DemiBold
-            font.letterSpacing: parent.quiet ? 1.2 : 0
+            font.letterSpacing: parent.quiet ? 1.1 : 0
             font.capitalization: parent.quiet ? Font.AllUppercase : Font.MixedCase
-            color: parent.quiet ? Theme.withAlpha(Theme.subtext, 0.75) : Theme.secondary
+            color: parent.quiet ? Theme.withAlpha(Theme.subtext, 0.8) : Theme.secondary
         }
         Text {
             Layout.fillWidth: true
+            Layout.alignment: Qt.AlignLeft
             visible: parent.subtitle !== ""
             text: parent.subtitle
             wrapMode: Text.WordWrap
             font.family: Theme.fontFamily
             font.pixelSize: parent.quiet ? 11 : 12
-            color: parent.quiet ? Theme.withAlpha(Theme.subtext, 0.8) : Theme.subtext
+            color: parent.quiet ? Theme.withAlpha(Theme.subtext, 0.85) : Theme.subtext
         }
     }
 
@@ -2130,19 +2152,31 @@ PanelWindow {
         property bool primary: false
         signal clicked()
 
-        // Largura mínima para os botões de ação formarem uma coluna alinhada
-        // quando aparecem um embaixo do outro, em vez de cada card terminar
-        // num ponto diferente. Botão só de ícone continua quadrado.
         property real minWidth: 148
 
         implicitHeight: 38
         implicitWidth: abtn.text === ""
             ? implicitHeight
             : Math.max(abtn.minWidth, btnRow.implicitWidth + 24)
-        radius: 8
-        color: abtn.primary ? (abtnArea.pressed ? Theme.withAlpha(Theme.primary, 0.7) : Theme.primary)
-                            : (abtnArea.pressed || abtnArea.containsMouse ? Theme.tileHigh : Theme.withAlpha(Theme.tile, 0.8))
-        border.width: 0
+        radius: ShellCustomization.controlRadius
+        color: abtn.primary
+            ? (abtnArea.pressed ? Theme.mix(Theme.primary, Theme.background, 0.16)
+               : (abtnArea.containsMouse ? Theme.mix(Theme.primary, Theme.foreground, 0.1) : Theme.primary))
+            : (abtnArea.pressed ? Theme.withAlpha(Theme.primary, 0.2)
+               : (abtnArea.containsMouse ? Theme.tileHigh : Theme.tile))
+        border.width: ShellCustomization.cardBorderW
+        border.color: abtn.primary
+            ? Theme.primary
+            : (abtnArea.containsMouse ? Theme.withAlpha(Theme.primary, 0.55) : Theme.withAlpha(Theme.outline, 0.26))
+        scale: abtnArea.pressed ? ShellCustomization.pressScale : 1
+        Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
+        Behavior on border.color { ColorAnimation { duration: Theme.ms(110) } }
+        Behavior on scale {
+            NumberAnimation {
+                duration: Theme.ms(90)
+                easing.type: ShellCustomization.isPop ? Easing.OutBack : Easing.OutCubic
+            }
+        }
 
         RowLayout {
             id: btnRow
@@ -2154,13 +2188,15 @@ PanelWindow {
                 text: abtn.icon
                 font.family: Theme.iconFontFamily
                 font.pixelSize: 16
-                color: abtn.primary ? Theme.background : Theme.textColor
+                color: abtn.primary ? Theme.background : (abtnArea.containsMouse ? Theme.primary : Theme.textColor)
+                Behavior on color { ColorAnimation { duration: Theme.ms(100) } }
             }
             Text {
+                visible: abtn.text !== ""
                 text: abtn.text
                 font.family: Theme.fontFamily
                 font.pixelSize: 13
-                font.weight: Font.Medium
+                font.weight: abtn.primary ? Font.DemiBold : Font.Medium
                 color: abtn.primary ? Theme.background : Theme.textColor
             }
         }
@@ -2505,11 +2541,16 @@ PanelWindow {
                                 }
 
                                 onAccepted: {
-                                    // Pula os cabeçalhos de grupo e abre a primeira
-                                    // categoria que realmente casou com a busca.
+                                    const hits = SettingsIndex.searchOptions(catSearchInput.text);
+                                    if (hits.length > 0) {
+                                        win.currentTab = hits[0].tabIndex;
+                                        win.highlightedOption = hits[0].title;
+                                        highlightClearTimer.restart();
+                                        return;
+                                    }
                                     for (let i = 0; i < navRepeater.count; i++) {
                                         const it = navRepeater.itemAt(i);
-                                        if (it && it.isHeader === false && it.targetTab >= 0) {
+                                        if (it && it.targetTab >= 0) {
                                             win.currentTab = it.targetTab;
                                             break;
                                         }
@@ -2532,7 +2573,7 @@ PanelWindow {
                         }
                     }
 
-                    // Lista de Categorias
+                    // Lista enxuta de 7 Seções (ou resultados individuais de busca por palavra-chave)
                     Flickable {
                         id: navFlick
                         Layout.fillWidth: true
@@ -2541,8 +2582,6 @@ PanelWindow {
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
 
-                        // Sem indicador, não dava pra perceber que a lista de
-                        // categorias continuava abaixo da área visível.
                         ScrollBar.vertical: ScrollBar {
                             id: navScroll
                             policy: navFlick.contentHeight > navFlick.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
@@ -2557,94 +2596,48 @@ PanelWindow {
                         ColumnLayout {
                             id: navCol
                             width: parent.width
-                            spacing: 4
+                            spacing: 5
 
-                            // Categorias agrupadas por assunto. Antes eram 19 itens
-                            // numa lista corrida, sem separação: achar "Rede" ou
-                            // "Armazenamento" exigia ler a lista inteira.
-                            // Lista em SettingsIndex.qml: a busca universal do launcher usa a mesma.
-                            readonly property var navItems: SettingsIndex.entries
+                            readonly property bool searching: catSearchInput.query !== ""
+                            readonly property var searchHits: searching ? SettingsIndex.searchOptions(catSearchInput.text) : []
+                            readonly property var activeSection: SettingsIndex.sectionForTab(win.currentTab)
 
-                            readonly property var navGroups: [
-                                { id: "help", name: Theme.t("settings.group_help", "Ajuda") },
-                                { id: "custom", name: Theme.t("settings.group_custom", "Personalização") },
-                                { id: "look", name: Theme.t("settings.group_look", "Aparência") },
-                                { id: "hardware", name: Theme.t("settings.group_hardware", "Hardware") },
-                                { id: "system", name: Theme.t("settings.group_system", "Sistema") }
-                            ]
-
-                            // Lista final: cabeçalho de grupo + itens do grupo.
-                            // Durante a busca, grupos sem resultado somem.
-                            readonly property var navModel: {
-                                const q = catSearchInput.query;
-                                const matches = !q ? navItems : navItems.filter(item => {
-                                    const hay = ((item.name || "") + " " + (item.desc || "") + " " + (item.keywords || "")).toLowerCase();
-                                    return hay.includes(q);
-                                });
-                                const out = [];
-                                for (let g = 0; g < navGroups.length; g++) {
-                                    const inGroup = matches.filter(i => i.group === navGroups[g].id);
-                                    if (inGroup.length === 0) continue;
-                                    out.push({ isHeader: true, name: navGroups[g].name, tabIndex: -1 });
-                                    for (let i = 0; i < inGroup.length; i++) out.push(inGroup[i]);
-                                }
-                                return out;
-                            }
-
+                            // Modo normal: apenas 7 seções principais limpas
                             Repeater {
                                 id: navRepeater
-                                model: navCol.navModel
+                                model: navCol.searching ? [] : SettingsIndex.sections
                                 delegate: Rectangle {
                                     id: navDelegate
                                     required property var modelData
-                                    required property int index
-                                    readonly property int targetTab: navDelegate.modelData.tabIndex
-                                    readonly property bool isHeader: navDelegate.modelData.isHeader === true
+                                    readonly property int targetTab: navDelegate.modelData.defaultTab
+                                    readonly property bool selected: navCol.activeSection && navCol.activeSection.id === navDelegate.modelData.id
 
                                     Layout.fillWidth: true
-                                    Layout.topMargin: isHeader && index > 0 ? 8 : 0
-                                    implicitHeight: isHeader ? 22 : 44
-                                    radius: 10
-                                    color: navDelegate.isHeader
-                                        ? "transparent"
-                                        : (win.currentTab === navDelegate.targetTab
-                                            ? Theme.tileHigh
-                                            : (navItemArea.containsMouse ? Theme.tileHigh : "transparent"))
-                                    border.width: !navDelegate.isHeader && win.currentTab === navDelegate.targetTab ? 1 : 0
-                                    border.color: Theme.primary
+                                    implicitHeight: 50
+                                    radius: ShellCustomization.controlRadius
+                                    color: navDelegate.selected
+                                        ? Theme.withAlpha(Theme.primary, navItemArea.containsMouse ? 0.22 : 0.16)
+                                        : (navItemArea.pressed ? Theme.withAlpha(Theme.primary, 0.12)
+                                           : (navItemArea.containsMouse ? Theme.tileHigh : "transparent"))
+                                    border.width: navDelegate.selected || navItemArea.containsMouse ? ShellCustomization.cardBorderW : 0
+                                    border.color: navDelegate.selected ? Theme.primary : Theme.withAlpha(Theme.outline, 0.3)
+                                    scale: navItemArea.pressed ? ShellCustomization.pressScale : 1
 
-                                    // Cabeçalho do grupo
-                                    Text {
-                                        visible: navDelegate.isHeader
-                                        anchors.left: parent.left
-                                        anchors.leftMargin: 6
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: navDelegate.modelData.name
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 11
-                                        font.weight: Font.Bold
-                                        font.capitalization: Font.AllUppercase
-                                        font.letterSpacing: 0.8
-                                        // Cor de destaque nos títulos de grupo: separa "Ajuda",
-                                        // "Aparência" e "Hardware" das categorias em si.
-                                        color: Theme.secondary
-                                    }
-
-                                    Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
+                                    Behavior on color { ColorAnimation { duration: Theme.ms(115) } }
+                                    Behavior on scale { NumberAnimation { duration: Theme.ms(85); easing.type: Easing.OutCubic } }
 
                                     Rectangle {
                                         width: 3
-                                        height: 20
+                                        height: 22
                                         radius: 1.5
                                         color: Theme.primary
                                         anchors.left: parent.left
                                         anchors.leftMargin: 2
                                         anchors.verticalCenter: parent.verticalCenter
-                                        visible: !navDelegate.isHeader && win.currentTab === navDelegate.targetTab
+                                        visible: navDelegate.selected
                                     }
 
                                     RowLayout {
-                                        visible: !navDelegate.isHeader
                                         anchors.fill: parent
                                         anchors.leftMargin: 12
                                         anchors.rightMargin: 10
@@ -2654,7 +2647,8 @@ PanelWindow {
                                             text: navDelegate.modelData.icon || ""
                                             font.family: Theme.iconFontFamily
                                             font.pixelSize: 18
-                                            color: win.currentTab === navDelegate.targetTab ? Theme.primary : Theme.subtext
+                                            color: navDelegate.selected || navItemArea.containsMouse ? Theme.primary : Theme.subtext
+                                            Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
                                         }
 
                                         ColumnLayout {
@@ -2663,22 +2657,21 @@ PanelWindow {
 
                                             Text {
                                                 Layout.fillWidth: true
+                                                Layout.alignment: Qt.AlignLeft
                                                 text: navDelegate.modelData.name
                                                 font.family: Theme.fontFamily
                                                 font.pixelSize: 13
-                                                font.weight: win.currentTab === navDelegate.targetTab ? Font.Bold : Font.Normal
-                                                // O nome da categoria é sempre claro; o que muda na
-                                                // selecionada é o negrito e o fundo. Antes as não
-                                                // selecionadas ficavam da mesma cor da descrição.
+                                                font.weight: navDelegate.selected ? Font.DemiBold : Font.Normal
                                                 color: Theme.textColor
                                                 elide: Text.ElideRight
                                             }
 
                                             Text {
                                                 Layout.fillWidth: true
+                                                Layout.alignment: Qt.AlignLeft
                                                 text: navDelegate.modelData.desc || ""
                                                 font.family: Theme.fontFamily
-                                                font.pixelSize: 11
+                                                font.pixelSize: 10
                                                 color: Theme.subtextSoft
                                                 elide: Text.ElideRight
                                             }
@@ -2687,12 +2680,71 @@ PanelWindow {
 
                                     MouseArea {
                                         id: navItemArea
-                                        visible: !navDelegate.isHeader
-                                        enabled: !navDelegate.isHeader
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: win.currentTab = navDelegate.targetTab
+                                        onClicked: {
+                                            win.currentTab = navDelegate.targetTab;
+                                            win.highlightedOption = "";
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Modo busca: resultados diretos por opção/palavra-chave
+                            Repeater {
+                                model: navCol.searchHits
+                                delegate: Rectangle {
+                                    id: hitItem
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    implicitHeight: hitCol.implicitHeight + 14
+                                    radius: ShellCustomization.controlRadius
+                                    color: hitArea.pressed ? Theme.withAlpha(Theme.primary, 0.24)
+                                         : (hitArea.containsMouse ? Theme.tileHigh : Theme.withAlpha(Theme.tile, 0.65))
+                                    border.width: 1
+                                    border.color: hitArea.containsMouse ? Theme.primary : Theme.withAlpha(Theme.outline, 0.22)
+                                    scale: hitArea.pressed ? ShellCustomization.pressScale : 1
+                                    Behavior on color { ColorAnimation { duration: Theme.ms(100) } }
+                                    Behavior on scale { NumberAnimation { duration: Theme.ms(85) } }
+
+                                    ColumnLayout {
+                                        id: hitCol
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 10
+                                        anchors.rightMargin: 10
+                                        anchors.topMargin: 7
+                                        anchors.bottomMargin: 7
+                                        spacing: 2
+                                        Text {
+                                            Layout.fillWidth: true
+                                            Layout.alignment: Qt.AlignLeft
+                                            text: hitItem.modelData.title
+                                            wrapMode: Text.WordWrap
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: 12
+                                            font.weight: Font.Medium
+                                            color: Theme.textColor
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            Layout.alignment: Qt.AlignLeft
+                                            text: hitItem.modelData.desc
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: 10
+                                            color: Theme.primary
+                                        }
+                                    }
+                                    MouseArea {
+                                        id: hitArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            win.currentTab = hitItem.modelData.tabIndex;
+                                            win.highlightedOption = hitItem.modelData.title;
+                                            highlightClearTimer.restart();
+                                        }
                                     }
                                 }
                             }
@@ -2700,7 +2752,7 @@ PanelWindow {
                             Item {
                                 Layout.fillWidth: true
                                 implicitHeight: 70
-                                visible: navRepeater.count === 0
+                                visible: navCol.searching && navCol.searchHits.length === 0
                                 ColumnLayout {
                                     anchors.centerIn: parent
                                     spacing: 4
@@ -2713,7 +2765,7 @@ PanelWindow {
                                     }
                                     Text {
                                         Layout.alignment: Qt.AlignHCenter
-                                        text: Theme.t("settings.no_categories", "Nenhuma categoria encontrada")
+                                        text: Theme.t("settings.no_categories", "Nenhuma opção encontrada")
                                         font.family: Theme.fontFamily
                                         font.pixelSize: 11
                                         color: Theme.subtext
@@ -2849,8 +2901,10 @@ PanelWindow {
                                     Theme.t("header.title_17", "Programas & Atualizações"),
                                     Theme.t("header.title_18", "Customização do Shell"),
                                     Theme.t("header.title_19", "Jeito de Usar"),
-                                    Theme.t("header.title_20", "Organização da interface"),
-                                    Theme.t("header.title_21", "Atalhos do teclado")
+                                    Theme.t("header.title_20", "Estilo & Organização da Interface"),
+                                    Theme.t("header.title_21", "Atalhos do Discord & Lua"),
+                                    Theme.t("header.title_22", "Tela de Bloqueio & Login"),
+                                    Theme.t("header.title_23", "Atalhos do Teclado")
                                 ][win.currentTab] || Theme.t("settings.panel_title", "Configurações")
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 18
@@ -2881,8 +2935,10 @@ PanelWindow {
                                     Theme.t("header.sub_17", "Atualize o sistema e o hollow-wired, e abra a loja de programas para instalar o que quiser."),
                                     Theme.t("header.sub_18", "Ajuste estilo, escala, blur e cores de destaque dos componentes do shell."),
                                     Theme.t("header.sub_19", "Janelas lado a lado (Hyprland) ou soltas como no Windows. Troca na hora, sem sair da sessão."),
-                                    Theme.t("header.sub_20", "Onde ficam a barra, a dock e a central de ações."),
-                                    Theme.t("header.sub_21", "Crie e troque atalhos.")
+                                    Theme.t("header.sub_20", "Escolha o estilo visual do sistema, modo Windows/KDE e onde fica cada barra."),
+                                    Theme.t("header.sub_21", "Atalhos específicos do Discord e edição avançada do user-binds.lua."),
+                                    Theme.t("header.sub_22", "Personalize relógio, fundo, blocos e arraste os elementos vendo a prévia ao vivo."),
+                                    Theme.t("header.sub_23", "Busque, troque com 1 clique ou crie atalhos próprios de teclado.")
                                 ][win.currentTab] || ""
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 12
@@ -2913,6 +2969,75 @@ PanelWindow {
                         // fixo no canto superior direito do painel (ver abaixo),
                         // no mesmo lugar em todas as abas.
                         Item { implicitWidth: 40; implicitHeight: 36 }
+                    }
+
+                    // Barra de sub-abas horizontais da seção atual (mantém tudo limpo e fácil de achar)
+                    Flow {
+                        readonly property var sec: SettingsIndex.sectionForTab(win.currentTab)
+                        visible: sec && sec.subTabs && sec.subTabs.length > 1
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Repeater {
+                            model: parent.sec ? parent.sec.subTabs : []
+                            delegate: UiButton {
+                                required property var modelData
+                                icon: modelData.icon || ""
+                                text: modelData.label
+                                active: win.currentTab === modelData.tabIndex || (win.currentTab === 15 && modelData.tabIndex === 23)
+                                fontSize: 12
+                                iconSize: 14
+                                hPad: 12
+                                vPad: 6
+                                onClicked: {
+                                    win.currentTab = modelData.tabIndex;
+                                    win.highlightedOption = "";
+                                }
+                            }
+                        }
+                    }
+
+                    // Destaque discreto quando o usuário chegou aqui pela busca por palavra-chave
+                    Rectangle {
+                        visible: win.highlightedOption !== ""
+                        Layout.fillWidth: true
+                        implicitHeight: 34
+                        radius: ShellCustomization.controlRadius
+                        color: Theme.withAlpha(Theme.primary, 0.14)
+                        border.width: 1
+                        border.color: Theme.withAlpha(Theme.primary, 0.45)
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 10
+                            spacing: 8
+                            Text {
+                                text: Theme.icons.magnify
+                                font.family: Theme.iconFontFamily
+                                font.pixelSize: 14
+                                color: Theme.primary
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: Theme.t("settings.found_opt", "Opção encontrada: ") + win.highlightedOption
+                                elide: Text.ElideRight
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                                color: Theme.textColor
+                            }
+                            Text {
+                                text: Theme.icons.close
+                                font.family: Theme.iconFontFamily
+                                font.pixelSize: 13
+                                color: Theme.subtext
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: win.highlightedOption = ""
+                                }
+                            }
+                        }
                     }
 
                     // Divisor
@@ -10498,13 +10623,139 @@ PanelWindow {
                             ColumnLayout {
                                 id: layoutCol
                                 width: parent.width - 18   // faixa da barra de rolagem
-                                spacing: 10
+                                spacing: 12
 
-                                GroupLabel { Layout.topMargin: 0; text: Theme.t("layout.presets_title", "Arranjos prontos") }
+                                // ---------- Seletor de Estilo Visual (Moderno / Wired / Tátil-Pop) ----------
+                                GroupLabel { Layout.topMargin: 0; text: Theme.t("style.title", "Estilo visual das interfaces") }
 
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    spacing: 12
+                                    spacing: 10
+
+                                    Repeater {
+                                        model: [
+                                            {
+                                                key: "modern",
+                                                name: Theme.t("style.modern_name", "Moderno (Serpentinum)"),
+                                                desc: Theme.t("style.modern_desc", "Cartões arredondados suaves, hover nítido e resposta rápida."),
+                                                rad: 14, bw: 1, shadow: false
+                                            },
+                                            {
+                                                key: "wired",
+                                                name: Theme.t("style.wired_name", "Hollow-Wired"),
+                                                desc: Theme.t("style.wired_desc", "Cantos precisos, visual técnico sóbrio e animações curtas."),
+                                                rad: 6, bw: 1, shadow: false
+                                            },
+                                            {
+                                                key: "pop",
+                                                name: Theme.t("style.pop_name", "Tátil-Pop (SekaiPop)"),
+                                                desc: Theme.t("style.pop_desc", "Bordas marcadas, sombra 2.5D e botões que afundam como teclas."),
+                                                rad: 12, bw: 2, shadow: true
+                                            }
+                                        ]
+                                        delegate: Item {
+                                            id: stWrap
+                                            required property var modelData
+                                            readonly property bool active: ShellCustomization.uiStyle === stWrap.modelData.key
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 116
+                                            Layout.alignment: Qt.AlignTop
+
+                                            Rectangle {
+                                                visible: stWrap.modelData.shadow
+                                                x: stArea.pressed ? 1 : 3
+                                                y: stArea.pressed ? 1 : 3
+                                                width: parent.width
+                                                height: parent.height
+                                                radius: stWrap.modelData.rad
+                                                color: Theme.withAlpha(Theme.background, 0.9)
+                                                border.width: 1
+                                                border.color: Theme.withAlpha(Theme.primary, 0.45)
+                                            }
+                                            Rectangle {
+                                                x: stWrap.modelData.shadow && stArea.pressed ? 2 : 0
+                                                y: stWrap.modelData.shadow && stArea.pressed ? 2 : 0
+                                                width: parent.width
+                                                height: parent.height
+                                                radius: stWrap.modelData.rad
+                                                color: stWrap.active
+                                                    ? Theme.withAlpha(Theme.primary, 0.16)
+                                                    : (stArea.containsMouse ? Theme.tileHigh : Theme.withAlpha(Theme.tile, 0.72))
+                                                border.width: stWrap.active ? Math.max(2, stWrap.modelData.bw) : stWrap.modelData.bw
+                                                border.color: stWrap.active ? Theme.primary : (stArea.containsMouse ? Theme.withAlpha(Theme.primary, 0.55) : Theme.withAlpha(Theme.outline, 0.3))
+                                                scale: !stWrap.modelData.shadow && stArea.pressed ? 0.97 : 1
+                                                Behavior on color { ColorAnimation { duration: Theme.ms(115) } }
+                                                Behavior on scale { NumberAnimation { duration: Theme.ms(90) } }
+
+                                                ColumnLayout {
+                                                    id: stCol
+                                                    anchors.fill: parent
+                                                    anchors.margins: 14
+                                                    spacing: 8
+
+                                                    // Mini prévia real dos cantos/botões do estilo
+                                                    RowLayout {
+                                                        Layout.fillWidth: true
+                                                        spacing: 6
+                                                        Rectangle {
+                                                            width: 34; height: 14; radius: Math.min(7, stWrap.modelData.rad / 2)
+                                                            color: Theme.primary
+                                                        }
+                                                        Rectangle {
+                                                            width: 24; height: 14; radius: Math.min(7, stWrap.modelData.rad / 2)
+                                                            color: Theme.tileHigh
+                                                            border.width: stWrap.modelData.bw
+                                                            border.color: Theme.withAlpha(Theme.primary, 0.5)
+                                                        }
+                                                        Item { Layout.fillWidth: true }
+                                                        Text {
+                                                            visible: stWrap.active
+                                                            text: Theme.icons.check
+                                                            font.family: Theme.iconFontFamily
+                                                            font.pixelSize: 15
+                                                            color: Theme.primary
+                                                        }
+                                                    }
+
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        Layout.alignment: Qt.AlignLeft
+                                                        text: stWrap.modelData.name
+                                                        font.family: Theme.fontFamily
+                                                        font.pixelSize: 13
+                                                        font.weight: Font.DemiBold
+                                                        color: Theme.textColor
+                                                    }
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        Layout.alignment: Qt.AlignLeft
+                                                        text: stWrap.modelData.desc
+                                                        wrapMode: Text.WordWrap
+                                                        font.family: Theme.fontFamily
+                                                        font.pixelSize: 11
+                                                        color: Theme.subtext
+                                                    }
+                                                }
+                                            }
+                                            MouseArea {
+                                                id: stArea
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    ShellCustomization.setUiStyle(stWrap.modelData.key);
+                                                    win.showToast(Theme.t("style.applied", "Estilo aplicado: ") + stWrap.modelData.name);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                GroupLabel { text: Theme.t("layout.presets_title", "Arranjos prontos (Modo de Desktop)") }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 10
 
                                     Repeater {
                                         model: [
@@ -10516,20 +10767,26 @@ PanelWindow {
                                             },
                                             {
                                                 key: "taskbar",
-                                                name: Theme.t("layout.preset_taskbar", "Estilo Windows"),
-                                                desc: Theme.t("layout.preset_taskbar_desc", "Dock larga sempre à mostra e central de ações fixa"),
+                                                name: Theme.t("layout.preset_taskbar", "Windows 11"),
+                                                desc: Theme.t("layout.preset_taskbar_desc", "Barra de tarefas inferior fixa de ponta a ponta + área de notificação"),
                                                 bar: true, dock: true, dockFull: true, side: true
+                                            },
+                                            {
+                                                key: "kde",
+                                                name: Theme.t("layout.preset_kde", "KDE Plasma"),
+                                                desc: Theme.t("layout.preset_kde_desc", "Painel inferior flutuante sempre visível + topo discreto"),
+                                                bar: true, dock: true, dockFull: false, side: false
                                             },
                                             {
                                                 key: "sidebar",
                                                 name: Theme.t("layout.preset_sidebar", "Barra lateral"),
-                                                desc: Theme.t("layout.preset_sidebar_desc", "Barra vertical na lateral, como na maioria dos rices"),
+                                                desc: Theme.t("layout.preset_sidebar_desc", "Barra vertical na lateral, estilo compacto"),
                                                 bar: true, dock: false, dockFull: false, side: false, vertical: true
                                             },
                                             {
                                                 key: "clean",
                                                 name: Theme.t("layout.preset_clean", "Tela limpa"),
-                                                desc: Theme.t("layout.preset_clean_desc", "Nada à vista: tudo só ao encostar o mouse na borda"),
+                                                desc: Theme.t("layout.preset_clean_desc", "Tudo só aparece ao encostar o mouse na borda"),
                                                 bar: false, dock: false, dockFull: false, side: false
                                             }
                                         ]
@@ -11659,6 +11916,25 @@ PanelWindow {
                                 }
                             }
                         }
+
+                        // ============ ABA 22: BLOQUEIO & LOGIN (PREVIEW AO VIVO + ARRASTE) ============
+                        Loader {
+                            anchors.fill: parent
+                            visible: win.currentTab === 22
+                            active: win.open && win.currentTab === 22
+                            sourceComponent: Component {
+                                SettingsLockPreviewTab {}
+                            }
+                        }
+
+                        // ============ ABA 23: ATALHOS DO TECLADO (UNIFICADA E SIMPLES) ============
+                        SettingsShortcutsTab {
+                            anchors.fill: parent
+                            visible: win.currentTab === 23
+                            catalog: win.bindCatalog
+                            onOpenDiscordTab: win.currentTab = 21
+                            onToast: msg => win.showToast(msg)
+                        }
                     }
                 }
             }
@@ -12064,30 +12340,24 @@ PanelWindow {
         }
     }
 
-    // ================= IPC =================
-    IpcHandler {
-        target: "visualconfig"
-        function toggle(): void { win.open = !win.open; }
-        function open(): void { win.open = true; }
-        function close(): void { win.open = false; }
-        function tab(index: string): void {
-            win.currentTab = parseInt(index) || 0;
-            if (!win.open) {
-                win.open = true;
-            } else {
-                win.refreshAll();
-            }
+    // ================= API pública (IPC gerenciado por shell.qml via LazyLoader) =================
+    function openTab(index) {
+        win.currentTab = parseInt(index) || 0;
+        if (!win.open) {
+            win.open = true;
+        } else {
+            win.refreshAll();
         }
-        function scrollDisplay(y: string): void {
-            displayFlickable.contentY = Math.max(0, Math.min(displayFlickable.contentHeight - displayFlickable.height, parseFloat(y) || 0));
-        }
-        function scrollInput(y: string): void {
-            inputFlickable.contentY = Math.max(0, Math.min(inputFlickable.contentHeight - inputFlickable.height, parseFloat(y) || 0));
-        }
-        function refresh(): void {
-            loadStorageProc.running = true;
-            loadSoftwareUpdatesProc.running = true;
-            loadRiceUpdateProc.running = true;
-        }
+    }
+    function scrollDisplay(y) {
+        displayFlickable.contentY = Math.max(0, Math.min(displayFlickable.contentHeight - displayFlickable.height, parseFloat(y) || 0));
+    }
+    function scrollInput(y) {
+        inputFlickable.contentY = Math.max(0, Math.min(inputFlickable.contentHeight - inputFlickable.height, parseFloat(y) || 0));
+    }
+    function refreshPanel() {
+        loadStorageProc.running = true;
+        loadSoftwareUpdatesProc.running = true;
+        loadRiceUpdateProc.running = true;
     }
 }

@@ -466,17 +466,8 @@ Scope {
         ctl.dropOpen = !ctl.dropOpen;
     }
 
-    IpcHandler {
-        target: "taskmanager"
-        function app(): void { ctl.toggleApp(); }
-        function window(): void { ctl.toggleApp(); }
-        function toggle(): void { ctl.toggleApp(); }
-        function drop(): void { ctl.toggleDrop(); }
-        function hide(): void { ctl.appOpen = false; ctl.dropOpen = false; }
-        // processes | performance | settings: abre o aplicativo já nessa aba.
-        function tab(name: string): void {
-            if (!ctl.anyOpen) ctl.toggleApp();
-            ctl.tabRequest = name;
-        }
+    function openTab(name) {
+        if (!ctl.anyOpen) ctl.toggleApp();
+        ctl.tabRequest = name;
     }
 }

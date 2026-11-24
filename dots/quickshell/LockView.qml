@@ -20,15 +20,19 @@ Item {
 
     required property var ctl
     property real screenH: 1080
+    // Modo preview nas Configurações: abre já visível sem roubar foco do teclado.
+    property bool previewMode: false
     // No greeter (greetd) não há sessão aberta: sem mídia, notificações nem
     // controles do usuário; no lugar entra o seletor de WM.
     readonly property bool greeter: ctl.isGreeter === true
 
-    readonly property real s: Math.max(0.6, screenH / 1080)
-    readonly property real fullH: screenH * 0.7
-    readonly property real fullW: fullH * 16 / 9
+    readonly property real s: Math.max(0.45, screenH / 1080)
+    readonly property bool isMinimal: LockConfig.layout === "minimal"
+    readonly property bool isSplit: LockConfig.layout === "split"
+    readonly property real fullH: screenH * (isMinimal ? 0.62 : 0.7)
+    readonly property real fullW: isMinimal ? Math.min(screenH * 0.72, 620 * s) : (fullH * 16 / 9)
     readonly property real centerScale: Math.min(1, screenH / 1440)
-    readonly property int centerWidth: 600 * centerScale
+    readonly property int centerWidth: (isMinimal ? 500 : 600) * centerScale
 
     // ---------- cores ----------
     readonly property color pri: Theme.mix(Theme.primary, Theme.foreground, 0.35)
@@ -37,12 +41,13 @@ Item {
     readonly property color onSurf: Theme.foreground
     readonly property color onSurfVar: Theme.withAlpha(Theme.foreground, 0.7)
     readonly property color outline: Theme.withAlpha(Theme.foreground, 0.45)
-    readonly property color cardColor: Theme.withAlpha(Theme.background, 0.88)
-    readonly property color tileColor: Theme.withAlpha(Theme.mix(Theme.background, Theme.foreground, 0.06), 0.92)
-    readonly property color tileHigh: Theme.mix(Theme.background, Theme.foreground, 0.13)
+    readonly property color cardColor: Theme.withAlpha(Theme.background, LockConfig.cardOpacity)
+    readonly property color tileColor: Theme.withAlpha(Theme.mix(Theme.background, Theme.foreground, 0.06), Math.min(0.95, LockConfig.cardOpacity + 0.04))
+    readonly property color tileHigh: Theme.mix(Theme.background, Theme.foreground, 0.14)
     readonly property color errorColor: Theme.mix(Theme.critical, Theme.foreground, 0.25)
 
-    readonly property string clockFont: "Open Sans Condensed"
+    readonly property string clockFont: LockConfig.clockStyle === "mono" ? Theme.monoFamily
+                                      : (LockConfig.clockStyle === "bold" ? Theme.fontFamily : "Open Sans Condensed")
 
     property date now: new Date()
     property bool noteEditing: false
@@ -84,14 +89,20 @@ Item {
         elide: Text.ElideRight
     }
     component Tile: Rectangle {
-        color: view.tileColor
-        radius: 28 * view.s
+        id: lTile
+        color: lTileHover.hovered ? Theme.mix(view.tileColor, view.tileHigh, 0.55) : view.tileColor
+        radius: Math.min(28, Math.round(LockConfig.cardRadius * 0.66)) * view.s
+        border.width: 1
+        border.color: lTileHover.hovered ? Theme.withAlpha(view.pri, 0.45) : Theme.withAlpha(view.outline, 0.14)
+        Behavior on color { ColorAnimation { duration: Theme.ms(130) } }
+        Behavior on border.color { ColorAnimation { duration: Theme.ms(130) } }
+        HoverHandler { id: lTileHover }
     }
 
     Connections {
         target: view.ctl
         function onUnlockingChanged() {
-            if (view.ctl.unlocking) {
+            if (view.ctl.unlocking && !view.previewMode) {
                 initAnim.stop();
                 unlockAnim.start();
             }
@@ -100,7 +111,7 @@ Item {
 
     ParallelAnimation {
         id: initAnim
-        running: true
+        running: !view.previewMode
 
         StdLarge { target: background; property: "opacity"; to: 1 }
         SequentialAnimation {
@@ -119,7 +130,7 @@ Item {
                 DefEffects { target: lockIcon; property: "opacity"; to: 0 }
                 DefEffects { target: content; property: "opacity"; to: 1 }
                 DefSpatial { target: content; property: "scale"; to: 1 }
-                DefSpatial { target: lockBg; property: "radius"; to: 42 * view.s }
+                DefSpatial { target: lockBg; property: "radius"; to: LockConfig.cardRadius * view.s }
                 DefSpatial { target: lockContent; property: "width"; to: view.fullW }
                 DefSpatial { target: lockContent; property: "height"; to: view.fullH }
             }
@@ -152,7 +163,7 @@ Item {
     Item {
         id: background
         anchors.fill: parent
-        opacity: 0
+        opacity: view.previewMode ? 1 : 0
         clip: true
 
         Rectangle { anchors.fill: parent; color: Theme.background }
@@ -161,8 +172,8 @@ Item {
             id: bgSource
             width: parent.width * 1.08
             height: parent.height * 1.08
-            x: (parent.width - width) / 2 + view.parX
-            y: (parent.height - height) / 2 + view.parY
+            x: (parent.width - width) / 2 + (LockConfig.parallax ? view.parX : 0)
+            y: (parent.height - height) / 2 + (LockConfig.parallax ? view.parY : 0)
             visible: false
             layer.enabled: true
             Behavior on x { NumberAnimation { duration: 900; easing.type: Easing.OutCubic } }
@@ -170,7 +181,7 @@ Item {
 
             SequentialAnimation on scale {
                 loops: Animation.Infinite
-                running: view.visible
+                running: view.visible && !view.previewMode && LockConfig.parallax
                 NumberAnimation { from: 1.0; to: 1.07; duration: 24000; easing.type: Easing.InOutSine }
                 NumberAnimation { from: 1.07; to: 1.0; duration: 24000; easing.type: Easing.InOutSine }
             }
@@ -187,7 +198,8 @@ Item {
             Video {
                 id: wallVideo
                 anchors.fill: parent
-                source: view.ctl.wallVideo ? "file://" + view.ctl.wallVideo : ""
+                visible: !view.previewMode && view.ctl.wallVideo !== ""
+                source: !view.previewMode && view.ctl.wallVideo ? "file://" + view.ctl.wallVideo : ""
                 fillMode: VideoOutput.PreserveAspectCrop
                 loops: MediaPlayer.Infinite
                 muted: true
@@ -200,20 +212,22 @@ Item {
             anchors.fill: parent
             source: bgSource
             autoPaddingEnabled: false
-            blurEnabled: true
-            blur: 1
+            blurEnabled: LockConfig.bgBlur > 0.01
+            blur: LockConfig.bgBlur
             blurMax: 64
             blurMultiplier: 1
             saturation: 0.1
         }
-        Rectangle { anchors.fill: parent; color: Theme.withAlpha(Theme.background, 0.22) }
+        Rectangle { anchors.fill: parent; color: Theme.withAlpha(Theme.background, LockConfig.bgDim) }
     }
 
     // Parallax e clique em qualquer lugar devolve o foco para a senha.
     MouseArea {
         anchors.fill: parent
+        enabled: !view.previewMode
         hoverEnabled: true
         onPositionChanged: mouse => {
+            if (!LockConfig.parallax) return;
             view.parX = (mouse.x / width - 0.5) * -28 * view.s;
             view.parY = (mouse.y / height - 0.5) * -18 * view.s;
         }
@@ -227,16 +241,20 @@ Item {
         readonly property real size: lockIcon.implicitHeight + 72 * view.s
 
         anchors.centerIn: parent
-        width: size
-        height: size
-        rotation: 180
-        scale: 0
+        anchors.horizontalCenterOffset: LockConfig.cardOffX * view.width
+        anchors.verticalCenterOffset: LockConfig.cardOffY * view.height
+        width: view.previewMode ? view.fullW : size
+        height: view.previewMode ? view.fullH : size
+        rotation: view.previewMode ? 0 : 180
+        scale: view.previewMode ? 1 : 0
 
         Rectangle {
             id: lockBg
             anchors.fill: parent
             color: view.cardColor
-            radius: lockContent.size / 4
+            radius: view.previewMode ? LockConfig.cardRadius * view.s : lockContent.size / 4
+            border.width: 1
+            border.color: Theme.withAlpha(view.outline, 0.25)
 
             layer.enabled: true
             layer.effect: MultiEffect {
@@ -253,6 +271,7 @@ Item {
             px: 96 * view.s
             color: view.onSurf
             rotation: 180
+            opacity: view.previewMode ? 0 : 1
         }
 
         RowLayout {
@@ -261,70 +280,98 @@ Item {
             anchors.centerIn: parent
             width: view.fullW - 56 * view.s
             height: view.fullH - 56 * view.s
-            opacity: 0
-            scale: 0
+            opacity: view.previewMode ? 1 : 0
+            scale: view.previewMode ? 1 : 0
             spacing: 36 * view.s
 
             // ===== coluna esquerda =====
             ColumnLayout {
+                visible: !view.isMinimal && !view.isSplit && (LockConfig.showWeather || LockConfig.showMedia || view.greeter)
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.preferredWidth: 1
                 spacing: 12 * view.s
 
-                WeatherTile { Layout.fillWidth: true }
-                FetchTile { Layout.fillWidth: true; Layout.fillHeight: view.greeter }
-                MediaTile { Layout.fillWidth: true; Layout.fillHeight: true; visible: !view.greeter }
+                WeatherTile { Layout.fillWidth: true; visible: LockConfig.showWeather }
+                FetchTile { Layout.fillWidth: true; Layout.fillHeight: view.greeter || !LockConfig.showMedia }
+                MediaTile { Layout.fillWidth: true; Layout.fillHeight: true; visible: !view.greeter && LockConfig.showMedia }
             }
 
             // ===== centro =====
             ColumnLayout {
-                Layout.preferredWidth: view.centerWidth
-                Layout.fillWidth: false
+                Layout.preferredWidth: view.isSplit ? view.fullW * 0.48 : view.centerWidth
+                Layout.fillWidth: view.isMinimal
                 Layout.fillHeight: true
-                spacing: 20 * view.s
+                spacing: 18 * view.s
 
-                Label {
+                Item { Layout.fillHeight: view.isMinimal || view.isSplit }
+
+                ColumnLayout {
                     Layout.alignment: Qt.AlignHCenter
-                    Layout.topMargin: 4 * view.s
-                    text: view.greeting
-                    color: view.onSurfVar
-                    px: 18 * view.s
+                    spacing: 8 * view.s
+                    transform: Translate {
+                        x: LockConfig.clockOffX * lockContent.width
+                        y: LockConfig.clockOffY * lockContent.height
+                    }
+
+                    Label {
+                        visible: LockConfig.showGreeting
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: 4 * view.s
+                        text: view.greeting
+                        color: view.onSurfVar
+                        px: 18 * view.s
+                    }
+                    Clock {
+                        Layout.alignment: Qt.AlignHCenter
+                    }
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: Theme.formatDate(view.now, "dddd • d MMM").replace(".", "").toUpperCase()
+                        px: 17 * view.s
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: 0.5
+                    }
                 }
-                Clock {
+
+                ColumnLayout {
                     Layout.alignment: Qt.AlignHCenter
+                    Layout.fillWidth: true
+                    spacing: 12 * view.s
+                    transform: Translate {
+                        x: LockConfig.loginOffX * lockContent.width
+                        y: LockConfig.loginOffY * lockContent.height
+                    }
+
+                    ProfilePic {
+                        visible: LockConfig.showProfile
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: 10 * view.s * view.centerScale
+                        Layout.bottomMargin: 8 * view.s * view.centerScale
+                    }
+                    PasswordBox {
+                        id: passwordBox
+                        Layout.alignment: Qt.AlignHCenter
+                    }
+                    StateMessage { Layout.fillWidth: true }
+                    NoteLabel { Layout.fillWidth: true; Layout.topMargin: 4 * view.s; visible: !view.greeter || view.ctl.note !== "" }
                 }
-                Label {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: Theme.formatDate(view.now, "dddd • d MMM").replace(".", "").toUpperCase()
-                    px: 17 * view.s
-                    font.weight: Font.DemiBold
-                    font.letterSpacing: 0.5
-                }
-                ProfilePic {
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.topMargin: 16 * view.s * view.centerScale
-                    Layout.bottomMargin: 12 * view.s * view.centerScale
-                }
-                PasswordBox {
-                    id: passwordBox
-                    Layout.alignment: Qt.AlignHCenter
-                }
-                StateMessage { Layout.fillWidth: true }
-                NoteLabel { Layout.fillWidth: true; Layout.topMargin: 6 * view.s; visible: !view.greeter || view.ctl.note !== "" }
                 Item { Layout.fillHeight: true }
             }
 
             // ===== coluna direita =====
             ColumnLayout {
+                visible: !view.isMinimal && (LockConfig.showStats || LockConfig.showNotifs || view.greeter || view.isSplit)
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.preferredWidth: 1
                 spacing: 12 * view.s
 
-                ResourcesTile { Layout.fillWidth: true }
+                WeatherTile { Layout.fillWidth: true; visible: view.isSplit && LockConfig.showWeather }
+                ResourcesTile { Layout.fillWidth: true; visible: LockConfig.showStats }
                 QuickTile { Layout.fillWidth: true; visible: !view.greeter }
-                NotifTile { Layout.fillWidth: true; Layout.fillHeight: true; visible: !view.greeter }
+                MediaTile { Layout.fillWidth: true; Layout.fillHeight: !LockConfig.showNotifs; visible: view.isSplit && !view.greeter && LockConfig.showMedia }
+                NotifTile { Layout.fillWidth: true; Layout.fillHeight: true; visible: !view.greeter && LockConfig.showNotifs }
                 SessionTile { Layout.fillWidth: true; Layout.fillHeight: true; visible: view.greeter }
             }
         }
@@ -335,9 +382,11 @@ Item {
     // ======================================================================
     component Clock: Row {
         id: clock
-        readonly property string hh: ("0" + view.now.getHours()).slice(-2)
+        readonly property int rawH: view.now.getHours()
+        readonly property int dispH: LockConfig.clockFormat24 ? rawH : ((rawH % 12) || 12)
+        readonly property string hh: ("0" + dispH).slice(-2)
         readonly property string mm: ("0" + view.now.getMinutes()).slice(-2)
-        readonly property real px: 190 * view.s * view.centerScale / 0.75
+        readonly property real px: Math.round(190 * view.s * view.centerScale / 0.75 * LockConfig.clockScale)
         spacing: 0
 
         Digit { ch: clock.hh[0]; col: view.pri; px: clock.px }
@@ -510,11 +559,16 @@ Item {
         }
         implicitHeight: 50 * sc
         radius: height / 2
-        color: view.tileColor
+        color: pwHover.hovered ? Theme.mix(view.tileColor, view.tileHigh, 0.7) : view.tileColor
+        border.width: 1.5
+        border.color: box.activeFocus || pwHover.hovered ? Theme.withAlpha(view.pri, 0.75) : Theme.withAlpha(view.outline, 0.25)
+        Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
+        Behavior on border.color { ColorAnimation { duration: Theme.ms(120) } }
+        HoverHandler { id: pwHover }
 
-        focus: true
-        Component.onCompleted: forceActiveFocus()
-        onActiveFocusChanged: if (!activeFocus && !view.noteEditing) forceActiveFocus()
+        focus: !view.previewMode
+        Component.onCompleted: if (!view.previewMode) forceActiveFocus()
+        onActiveFocusChanged: if (!activeFocus && !view.noteEditing && !view.previewMode) forceActiveFocus()
         Keys.onPressed: event => {
             view.ctl.handleKey(event);
             event.accepted = true;

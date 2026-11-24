@@ -1261,26 +1261,10 @@ PanelWindow {
         }
     }
 
-    IpcHandler {
-        target: "quicknotes"
-
-        function toggle(): void {
-            if (notesWindow.open) hide();
-            else open();
-        }
-
-        function open(): void {
-            if (notesFile) notesFile.reload();
-            if (prefsFile) prefsFile.reload();
-            notesWindow.open = true;
-        }
-
-        function show(): void {
-            open();
-        }
-
-        function hide(): void {
-            notesWindow.open = false;
-        }
+    // API pública (IPC gerenciado por shell.qml via LazyLoader).
+    function openPanel() {
+        if (notesFile) notesFile.reload();
+        if (prefsFile) prefsFile.reload();
+        notesWindow.open = true;
     }
 }

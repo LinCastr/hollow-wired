@@ -225,6 +225,27 @@ ShellRoot {
     Timer { id: monOrderRefresh; interval: 600; onTriggered: monOrderProc.running = true }
     Binding { target: Theme; property: "primaryScreen"; value: shellRoot.primaryScreen }
 
+    // Troca de telas (Super + P, cabo): o Quickshell não leva as janelas que já
+    // existem para uma tela que voltou a ligar (barra, dock e a confirmação do
+    // Super + P ficavam só na tela que apagou). Com o conjunto de telas
+    // diferente do que estava ao subir, recarrega com as telas novas.
+    property string screenSig: ""
+    function sigNow() { return Quickshell.screens.map(s => s.name).sort().join(","); }
+    Timer {
+        interval: 2500
+        running: true
+        onTriggered: shellRoot.screenSig = shellRoot.sigNow()
+    }
+    Timer {
+        id: screenWatch
+        interval: 1200
+        onTriggered: { if (shellRoot.sigNow() !== shellRoot.screenSig && !lockScreen.active) Quickshell.reload(false); }
+    }
+    Connections {
+        target: Quickshell
+        function onScreensChanged() { if (shellRoot.screenSig !== "") screenWatch.restart(); }
+    }
+
     TopBar {
         id: topbar
         screen: shellRoot.primaryScreen
@@ -233,25 +254,33 @@ ShellRoot {
         launcherOpen: shellRoot.launcherOpen
         recording: sidebar.recording
         onClockClicked: hub.open = !hub.open
-        onVisualConfigClicked: visualConfig.open = !visualConfig.open
+        onVisualConfigClicked: shellRoot.toggleVisualConfig()
         onControlClicked: controlCenter.clickToggle()
         onControlHovered: on => on ? controlCenter.hoverEnter() : controlCenter.hoverLeave()
         onBtPageRequested: controlCenter.openPage("bt")
         onStopRecording: Quickshell.execDetached(["rice-record", "stop"])
     }
 
-    // Alternativa vertical à barra de cima. As duas nunca aparecem juntas: o
-    // arranjo escolhe uma (ShellLayout.barVertical).
-    VerticalBar {
-        id: vbar
-        screen: shellRoot.primaryScreen
-        wsOffset: shellRoot.wsOffsetFor(shellRoot.primaryName)
-        energy: sidebar
-        launcherOpen: shellRoot.launcherOpen
-        onClockClicked: hub.open = !hub.open
-        onVisualConfigClicked: visualConfig.open = !visualConfig.open
-        onControlClicked: controlCenter.clickToggle()
-        onControlHovered: on => on ? controlCenter.hoverEnter() : controlCenter.hoverLeave()
+    // Alternativa vertical à barra de cima: só carrega/compila quando o layout
+    // vertical está realmente ativo (economiza RAM/QML no modo barra horizontal).
+    LazyLoader {
+        id: vbarLoader
+        active: ShellLayout.barEnabled && ShellLayout.barVertical
+        source: Qt.resolvedUrl("VerticalBar.qml")
+        onItemChanged: {
+            if (!item) return;
+            item.screen = Qt.binding(() => shellRoot.primaryScreen);
+            item.wsOffset = Qt.binding(() => shellRoot.wsOffsetFor(shellRoot.primaryName));
+            item.energy = sidebar;
+            item.launcherOpen = Qt.binding(() => shellRoot.launcherOpen);
+        }
+    }
+    Connections {
+        target: vbarLoader.item
+        function onClockClicked() { hub.open = !hub.open; }
+        function onVisualConfigClicked() { shellRoot.toggleVisualConfig(); }
+        function onControlClicked() { controlCenter.clickToggle(); }
+        function onControlHovered(on) { on ? controlCenter.hoverEnter() : controlCenter.hoverLeave(); }
     }
 
     EnergySidebar {
@@ -259,7 +288,7 @@ ShellRoot {
         launcherOpen: shellRoot.launcherOpen
         onAvatarClicked: {
             sidebar.open = false;
-            sysinfo.open = true;
+            shellRoot._runSysInfo(it => { it.open = true; });
         }
     }
 
@@ -290,23 +319,26 @@ ShellRoot {
                 launcherOpen: shellRoot.launcherOpen
                 recording: sidebar.recording
                 onClockClicked: hub.open = !hub.open
-                onVisualConfigClicked: visualConfig.open = !visualConfig.open
+                onVisualConfigClicked: shellRoot.toggleVisualConfig()
                 onControlClicked: controlCenter.clickToggle()
                 onControlHovered: on => on ? controlCenter.hoverEnter() : controlCenter.hoverLeave()
                 onBtPageRequested: controlCenter.openPage("bt")
                 onStopRecording: Quickshell.execDetached(["rice-record", "stop"])
             }
-            VerticalBar {
-                screen: extra.modelData
-                secondary: true
-                pal: extra.pal
-                wsOffset: shellRoot.wsOffsetFor(extra.modelData.name)
-                energy: sidebar
-                launcherOpen: shellRoot.launcherOpen
-                onClockClicked: hub.open = !hub.open
-                onVisualConfigClicked: visualConfig.open = !visualConfig.open
-                onControlClicked: controlCenter.clickToggle()
-                onControlHovered: on => on ? controlCenter.hoverEnter() : controlCenter.hoverLeave()
+            LazyLoader {
+                active: ShellLayout.barEnabled && ShellLayout.barVertical
+                VerticalBar {
+                    screen: extra.modelData
+                    secondary: true
+                    pal: extra.pal
+                    wsOffset: shellRoot.wsOffsetFor(extra.modelData.name)
+                    energy: sidebar
+                    launcherOpen: shellRoot.launcherOpen
+                    onClockClicked: hub.open = !hub.open
+                    onVisualConfigClicked: shellRoot.toggleVisualConfig()
+                    onControlClicked: controlCenter.clickToggle()
+                    onControlHovered: on => on ? controlCenter.hoverEnter() : controlCenter.hoverLeave()
+                }
             }
             Dock {
                 screen: extra.modelData
@@ -319,31 +351,365 @@ ShellRoot {
     }
 
 
-    SystemInfo {
-        id: sysinfo
+    // SystemInfo sob demanda (source URL: nem compila o arquivo no boot)
+    property var _siPending: null
+    function _runSysInfo(fn) {
+        siUnloadTimer.stop();
+        if (sysinfoLoader.item) fn(sysinfoLoader.item);
+        else { shellRoot._siPending = fn; sysinfoLoader.active = true; }
+    }
+    Timer {
+        id: siUnloadTimer
+        interval: 30000
+        onTriggered: if (sysinfoLoader.item && !sysinfoLoader.item.open) { sysinfoLoader.active = false; gc(); }
+    }
+    LazyLoader {
+        id: sysinfoLoader
+        active: false
+        source: Qt.resolvedUrl("SystemInfo.qml")
+        onItemChanged: {
+            if (item && shellRoot._siPending) {
+                const fn = shellRoot._siPending; shellRoot._siPending = null; fn(item);
+            }
+        }
+    }
+    Connections {
+        target: sysinfoLoader.item
+        function onOpenChanged() { if (!sysinfoLoader.item.open) siUnloadTimer.restart(); else siUnloadTimer.stop(); }
+    }
+    IpcHandler {
+        target: "sysinfo"
+        function toggle(): void {
+            if (sysinfoLoader.item && sysinfoLoader.item.open) sysinfoLoader.item.open = false;
+            else shellRoot._runSysInfo(it => { it.open = true; });
+        }
     }
 
-    VisualConfigPanel {
-        id: visualConfig
+    // ---------- Carregamento sob demanda (LazyLoader por URL) para telas pesadas ----------
+    // Usar `source: Qt.resolvedUrl(...)` evita compilar os ~20 mil linhas de QML no boot.
+    property var _vcPending: null
+    function _runVc(fn) {
+        vcUnloadTimer.stop();
+        if (visualConfigLoader.item) {
+            fn(visualConfigLoader.item);
+        } else {
+            shellRoot._vcPending = fn;
+            visualConfigLoader.active = true;
+        }
+    }
+    function toggleVisualConfig() {
+        if (visualConfigLoader.item && visualConfigLoader.item.open) {
+            visualConfigLoader.item.open = false;
+        } else {
+            shellRoot._runVc(it => { it.open = true; });
+        }
+    }
+    Timer {
+        id: vcUnloadTimer
+        interval: 45000
+        onTriggered: {
+            if (visualConfigLoader.item && !visualConfigLoader.item.open) {
+                visualConfigLoader.active = false;
+                gc();
+            }
+        }
+    }
+    LazyLoader {
+        id: visualConfigLoader
+        active: false
+        source: Qt.resolvedUrl("VisualConfigPanel.qml")
+        onItemChanged: {
+            if (item && shellRoot._vcPending) {
+                const fn = shellRoot._vcPending;
+                shellRoot._vcPending = null;
+                fn(item);
+            }
+        }
+    }
+    Connections {
+        target: visualConfigLoader.item
+        function onOpenChanged() { if (!visualConfigLoader.item.open) vcUnloadTimer.restart(); else vcUnloadTimer.stop(); }
+    }
+    GlobalShortcut {
+        appid: "quickshell"
+        name: "visualconfig"
+        description: Theme.t("settings.shortcut_desc", "Abrir ou fechar o painel de configurações")
+        onPressed: shellRoot.toggleVisualConfig()
+    }
+    IpcHandler {
+        target: "visualconfig"
+        function toggle(): void { shellRoot.toggleVisualConfig(); }
+        function open(): void { shellRoot._runVc(it => { it.open = true; }); }
+        function close(): void { if (visualConfigLoader.item) visualConfigLoader.item.open = false; }
+        function tab(index: string): void { shellRoot._runVc(it => it.openTab(index)); }
+        function scrollDisplay(y: string): void { shellRoot._runVc(it => it.scrollDisplay(y)); }
+        function scrollInput(y: string): void { shellRoot._runVc(it => it.scrollInput(y)); }
+        function refresh(): void { shellRoot._runVc(it => it.refreshPanel()); }
     }
 
     AltTab {}
     Overview {}
     OSD {}
-    Cheatsheet {}
+
+    // Cheatsheet sob demanda
+    property var _csPending: null
+    function _runCs(fn) {
+        csUnloadTimer.stop();
+        if (cheatsheetLoader.item) fn(cheatsheetLoader.item);
+        else { shellRoot._csPending = fn; cheatsheetLoader.active = true; }
+    }
+    Timer {
+        id: csUnloadTimer
+        interval: 30000
+        onTriggered: if (cheatsheetLoader.item && !cheatsheetLoader.item.open) { cheatsheetLoader.active = false; gc(); }
+    }
+    LazyLoader {
+        id: cheatsheetLoader
+        active: false
+        source: Qt.resolvedUrl("Cheatsheet.qml")
+        onItemChanged: {
+            if (item && shellRoot._csPending) {
+                const fn = shellRoot._csPending; shellRoot._csPending = null; fn(item);
+            }
+        }
+    }
+    Connections {
+        target: cheatsheetLoader.item
+        function onOpenChanged() { if (!cheatsheetLoader.item.open) csUnloadTimer.restart(); else csUnloadTimer.stop(); }
+    }
+    IpcHandler {
+        target: "cheatsheet"
+        function toggle(): void {
+            if (cheatsheetLoader.item && cheatsheetLoader.item.open) cheatsheetLoader.item.open = false;
+            else shellRoot._runCs(it => { it.open = true; });
+        }
+        function show(): void { shellRoot._runCs(it => { it.open = true; }); }
+        function hide(): void { if (cheatsheetLoader.item) cheatsheetLoader.item.open = false; }
+    }
+
     Clipboard {}
-    Welcome {}
-    // Atualizações por origem (ícone de updates da sidebar).
-    Updater {}
+
+    // Welcome: só carrega no boot se o marcador .welcome-done ainda não existir.
+    property var _welPending: null
+    function _runWelcome(fn) {
+        welUnloadTimer.stop();
+        if (welcomeLoader.item) {
+            fn(welcomeLoader.item);
+        } else {
+            shellRoot._welPending = fn;
+            welcomeLoader.active = true;
+        }
+    }
+    FileView {
+        id: welcomeDoneProbe
+        path: Quickshell.env("HOME") + "/.config/quickshell/.welcome-done"
+        printErrors: false
+        onLoadFailed: {
+            shellRoot._runWelcome(it => { it.open = true; });
+        }
+        onLoaded: {
+            if (text().trim() === "") shellRoot._runWelcome(it => { it.open = true; });
+        }
+    }
+    Timer {
+        id: welUnloadTimer
+        interval: 30000
+        onTriggered: {
+            if (welcomeLoader.item && !welcomeLoader.item.open) {
+                welcomeLoader.active = false;
+                gc();
+            }
+        }
+    }
+    LazyLoader {
+        id: welcomeLoader
+        active: false
+        source: Qt.resolvedUrl("Welcome.qml")
+        onItemChanged: {
+            if (item && shellRoot._welPending) {
+                const fn = shellRoot._welPending;
+                shellRoot._welPending = null;
+                fn(item);
+            }
+        }
+    }
+    Connections {
+        target: welcomeLoader.item
+        function onOpenChanged() { if (!welcomeLoader.item.open) welUnloadTimer.restart(); else welUnloadTimer.stop(); }
+    }
+    IpcHandler {
+        target: "welcome"
+        function open(): void { shellRoot._runWelcome(it => { it.open = true; }); }
+        function hide(): void { if (welcomeLoader.item) welcomeLoader.item.open = false; }
+        function toggle(): void {
+            if (welcomeLoader.item && welcomeLoader.item.open) welcomeLoader.item.open = false;
+            else shellRoot._runWelcome(it => { it.open = true; });
+        }
+        function page(p: int): void { shellRoot._runWelcome(it => { it.page = p; }); }
+        function reset(): void { shellRoot._runWelcome(it => it.resetDone()); }
+    }
+
+    // Atualizações por origem (sob demanda).
+    property var _updPending: null
+    function _runUpd(fn) {
+        updUnloadTimer.stop();
+        if (updaterLoader.item) fn(updaterLoader.item);
+        else { shellRoot._updPending = fn; updaterLoader.active = true; }
+    }
+    Timer {
+        id: updUnloadTimer
+        interval: 30000
+        onTriggered: if (updaterLoader.item && !updaterLoader.item.open) { updaterLoader.active = false; gc(); }
+    }
+    LazyLoader {
+        id: updaterLoader
+        active: false
+        source: Qt.resolvedUrl("Updater.qml")
+        onItemChanged: {
+            if (item && shellRoot._updPending) {
+                const fn = shellRoot._updPending; shellRoot._updPending = null; fn(item);
+            }
+        }
+    }
+    Connections {
+        target: updaterLoader.item
+        function onOpenChanged() { if (!updaterLoader.item.open) updUnloadTimer.restart(); else updUnloadTimer.stop(); }
+    }
+    IpcHandler {
+        target: "updater"
+        function open(): void { shellRoot._runUpd(it => { it.open = true; }); }
+        function hide(): void { if (updaterLoader.item) updaterLoader.item.open = false; }
+        function toggle(): void {
+            if (updaterLoader.item && updaterLoader.item.open) updaterLoader.item.open = false;
+            else shellRoot._runUpd(it => { it.open = true; });
+        }
+    }
+
     // Monitor do sistema próprio (Super + Esc; Super + Shift + ' desce do topo).
-    TaskManager {}
+    property var _tmPending: null
+    function _runTm(fn) {
+        tmUnloadTimer.stop();
+        if (taskManagerLoader.item) {
+            fn(taskManagerLoader.item);
+        } else {
+            shellRoot._tmPending = fn;
+            taskManagerLoader.active = true;
+        }
+    }
+    Timer {
+        id: tmUnloadTimer
+        interval: 45000
+        onTriggered: {
+            if (taskManagerLoader.item && !taskManagerLoader.item.anyOpen) {
+                taskManagerLoader.active = false;
+                gc();
+            }
+        }
+    }
+    LazyLoader {
+        id: taskManagerLoader
+        active: false
+        source: Qt.resolvedUrl("TaskManager.qml")
+        onItemChanged: {
+            if (item && shellRoot._tmPending) {
+                const fn = shellRoot._tmPending;
+                shellRoot._tmPending = null;
+                fn(item);
+            }
+        }
+    }
+    Connections {
+        target: taskManagerLoader.item
+        function onAnyOpenChanged() { if (!taskManagerLoader.item.anyOpen) tmUnloadTimer.restart(); else tmUnloadTimer.stop(); }
+    }
+    IpcHandler {
+        target: "taskmanager"
+        function app(): void { shellRoot._runTm(it => it.toggleApp()); }
+        function window(): void { shellRoot._runTm(it => it.toggleApp()); }
+        function toggle(): void { shellRoot._runTm(it => it.toggleApp()); }
+        function drop(): void { shellRoot._runTm(it => it.toggleDrop()); }
+        function hide(): void { if (taskManagerLoader.item) { taskManagerLoader.item.appOpen = false; taskManagerLoader.item.dropOpen = false; } }
+        function tab(name: string): void { shellRoot._runTm(it => it.openTab(name)); }
+    }
+
     // Modo das telas (Super + P), como o Win + P.
     DisplayMode {}
-    QuickNotes {}
+
+    // Bloco de Notas Rápido (sob demanda)
+    property var _qnPending: null
+    function _runQn(fn) {
+        qnUnloadTimer.stop();
+        if (quickNotesLoader.item) fn(quickNotesLoader.item);
+        else { shellRoot._qnPending = fn; quickNotesLoader.active = true; }
+    }
+    Timer {
+        id: qnUnloadTimer
+        interval: 45000
+        onTriggered: if (quickNotesLoader.item && !quickNotesLoader.item.open) { quickNotesLoader.active = false; gc(); }
+    }
+    LazyLoader {
+        id: quickNotesLoader
+        active: false
+        source: Qt.resolvedUrl("QuickNotes.qml")
+        onItemChanged: {
+            if (item && shellRoot._qnPending) {
+                const fn = shellRoot._qnPending; shellRoot._qnPending = null; fn(item);
+            }
+        }
+    }
+    Connections {
+        target: quickNotesLoader.item
+        function onOpenChanged() { if (!quickNotesLoader.item.open) qnUnloadTimer.restart(); else qnUnloadTimer.stop(); }
+    }
+    IpcHandler {
+        target: "quicknotes"
+        function toggle(): void {
+            if (quickNotesLoader.item && quickNotesLoader.item.open) quickNotesLoader.item.open = false;
+            else shellRoot._runQn(it => it.openPanel());
+        }
+        function open(): void { shellRoot._runQn(it => it.openPanel()); }
+        function show(): void { shellRoot._runQn(it => it.openPanel()); }
+        function hide(): void { if (quickNotesLoader.item) quickNotesLoader.item.open = false; }
+    }
+
     StickyNote {}
     SessionDialog {}
-    // Assistente de IA (Super + Ctrl + A): conversa e tradução pelo rice-ai.
-    AiSidebar {}
+
+    // Assistente de IA (Super + Ctrl + A, sob demanda)
+    property var _aiPending: null
+    function _runAi(fn) {
+        aiUnloadTimer.stop();
+        if (aiLoader.item) fn(aiLoader.item);
+        else { shellRoot._aiPending = fn; aiLoader.active = true; }
+    }
+    Timer {
+        id: aiUnloadTimer
+        interval: 45000
+        onTriggered: if (aiLoader.item && !aiLoader.item.open) { aiLoader.active = false; gc(); }
+    }
+    LazyLoader {
+        id: aiLoader
+        active: false
+        source: Qt.resolvedUrl("AiSidebar.qml")
+        onItemChanged: {
+            if (item && shellRoot._aiPending) {
+                const fn = shellRoot._aiPending; shellRoot._aiPending = null; fn(item);
+            }
+        }
+    }
+    Connections {
+        target: aiLoader.item
+        function onOpenChanged() { if (!aiLoader.item.open) aiUnloadTimer.restart(); else aiUnloadTimer.stop(); }
+    }
+    IpcHandler {
+        target: "ai"
+        function toggle(): void {
+            if (aiLoader.item && aiLoader.item.open) aiLoader.item.open = false;
+            else shellRoot._runAi(it => { it.open = true; });
+        }
+        function open(): void { shellRoot._runAi(it => { it.open = true; }); }
+        function close(): void { if (aiLoader.item) aiLoader.item.open = false; }
+    }
     NotifToasts { screen: shellRoot.primaryScreen }
     PolkitDialog {}
     EditMode {}
@@ -351,7 +717,7 @@ ShellRoot {
 
     ControlCenter {
         id: controlCenter
-        onSettingsRequested: visualConfig.open = true
+        onSettingsRequested: shellRoot._runVc(it => { it.open = true; })
     }
 
     PanelWindow {
@@ -560,10 +926,16 @@ ShellRoot {
                                         anchors.fill: parent
                                         anchors.margins: 2
                                         anchors.bottomMargin: 4
-                                        radius: Theme.tileRadius
-                                        color: tabArea.containsMouse && !tabDelegate.active
-                                            ? Theme.withAlpha(Theme.textColor, 0.06) : "transparent"
-                                        Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
+                                        radius: ShellCustomization.controlRadius
+                                        color: tabArea.pressed ? Theme.withAlpha(Theme.primary, 0.2)
+                                             : (tabArea.containsMouse
+                                                ? Theme.withAlpha(tabDelegate.active ? Theme.primary : Theme.textColor, 0.12)
+                                                : "transparent")
+                                        border.width: tabArea.containsMouse ? 1 : 0
+                                        border.color: Theme.withAlpha(Theme.primary, 0.3)
+                                        scale: tabArea.pressed ? 0.96 : 1
+                                        Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
+                                        Behavior on scale { NumberAnimation { duration: Theme.ms(85) } }
                                     }
 
                                     Column {
@@ -659,26 +1031,31 @@ ShellRoot {
                             width: tabStage.width; height: tabStage.height
                             x: tabStage.place(0)
                             visible: Math.abs(x) < width
-                            Behavior on x { enabled: !swipe.active; NumberAnimation { duration: Theme.ms(300); easing.type: Easing.OutCubic } }
+                            Behavior on x { enabled: !swipe.active; NumberAnimation { duration: Theme.ms(220); easing.type: Easing.OutCubic } }
                         }
-                        Media {
-                            hubShown: hub.visible
+                        Loader {
+                            active: hub.visible || card.currentTab === 1
                             width: tabStage.width; height: tabStage.height
                             x: tabStage.place(1)
                             visible: Math.abs(x) < width
-                            Behavior on x { enabled: !swipe.active; NumberAnimation { duration: Theme.ms(300); easing.type: Easing.OutCubic } }
+                            Behavior on x { enabled: !swipe.active; NumberAnimation { duration: Theme.ms(220); easing.type: Easing.OutCubic } }
+                            sourceComponent: Component { Media { hubShown: hub.visible } }
                         }
-                        Monitoring {
+                        Loader {
+                            active: hub.visible || card.currentTab === 2
                             width: tabStage.width; height: tabStage.height
                             x: tabStage.place(2)
                             visible: Math.abs(x) < width
-                            Behavior on x { enabled: !swipe.active; NumberAnimation { duration: Theme.ms(300); easing.type: Easing.OutCubic } }
+                            Behavior on x { enabled: !swipe.active; NumberAnimation { duration: Theme.ms(220); easing.type: Easing.OutCubic } }
+                            sourceComponent: Component { Monitoring {} }
                         }
-                        Recording {
+                        Loader {
+                            active: hub.visible && (card.currentTab === 3 || Math.abs(x) < width)
                             width: tabStage.width; height: tabStage.height
                             x: tabStage.place(3)
                             visible: Math.abs(x) < width && hub.visible
-                            Behavior on x { enabled: !swipe.active; NumberAnimation { duration: Theme.ms(300); easing.type: Easing.OutCubic } }
+                            Behavior on x { enabled: !swipe.active; NumberAnimation { duration: Theme.ms(220); easing.type: Easing.OutCubic } }
+                            sourceComponent: Component { Recording {} }
                         }
                     }
                 }
@@ -707,7 +1084,7 @@ ShellRoot {
             function count(): string { return String(NotifService.unreadCount); }
             function clear(): void { NotifService.setCleared(NotifService.maxId); }
             function open(): void {
-                if (ShellLayout.barVertical) vbar.openNotifs();
+                if (ShellLayout.barVertical && vbarLoader.item) vbarLoader.item.openNotifs();
                 else topbar.openNotifs();
             }
         }

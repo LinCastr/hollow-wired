@@ -180,8 +180,14 @@ Item {
         Layout.fillWidth: true
         Layout.preferredHeight: 42
         radius: 10
-        color: nav.on ? Theme.withAlpha(Theme.primary, 0.16)
-                      : (navArea.containsMouse ? Theme.withAlpha(Theme.tile, 0.8) : "transparent")
+        color: nav.on ? Theme.withAlpha(Theme.primary, navArea.containsMouse ? 0.22 : 0.16)
+                      : (navArea.pressed ? Theme.withAlpha(Theme.primary, 0.14)
+                         : (navArea.containsMouse ? Theme.withAlpha(Theme.tileHigh, 0.85) : "transparent"))
+        border.width: nav.on || navArea.containsMouse ? 1 : 0
+        border.color: nav.on ? Theme.withAlpha(Theme.primary, 0.35) : Theme.withAlpha(Theme.outline, 0.25)
+        scale: navArea.pressed ? 0.98 : 1
+        Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
+        Behavior on scale { NumberAnimation { duration: Theme.ms(90); easing.type: Easing.OutCubic } }
         Rectangle {
             visible: nav.on
             width: 3; height: 18; radius: 2
@@ -198,15 +204,18 @@ Item {
                 text: nav.icon
                 font.family: Theme.iconFontFamily
                 font.pixelSize: 18
-                color: nav.on ? Theme.primary : Theme.subtext
+                color: nav.on || navArea.containsMouse ? Theme.primary : Theme.subtext
                 anchors.verticalCenter: parent.verticalCenter
+                Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
             }
             Text {
                 text: nav.label
                 font.family: Theme.fontFamily
                 font.pixelSize: 14
-                color: nav.on ? Theme.textColor : Theme.subtext
+                font.weight: nav.on ? Font.Medium : Font.Normal
+                color: nav.on || navArea.containsMouse ? Theme.textColor : Theme.subtext
                 anchors.verticalCenter: parent.verticalCenter
+                Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
             }
         }
         MouseArea {
@@ -222,51 +231,83 @@ Item {
         id: sw
         property bool checked: false
         signal toggled(bool value)
-        width: 40; height: 22; radius: 11
-        color: sw.checked ? Theme.primary : Theme.withAlpha(Theme.subtext, 0.3)
+        width: 42; height: 24; radius: 12
+        color: sw.checked ? Theme.primary
+             : (swArea.containsMouse ? Theme.withAlpha(Theme.subtext, 0.45) : Theme.withAlpha(Theme.subtext, 0.3))
+        scale: swArea.pressed ? 0.94 : 1
         Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
+        Behavior on scale { NumberAnimation { duration: Theme.ms(90); easing.type: Easing.OutCubic } }
         Rectangle {
-            width: 16; height: 16; radius: 8
+            width: swArea.pressed ? 20 : 18
+            height: 18; radius: 9
             anchors.verticalCenter: parent.verticalCenter
             x: sw.checked ? parent.width - width - 3 : 3
             color: sw.checked ? Theme.background : Theme.textColor
-            Behavior on x { NumberAnimation { duration: Theme.ms(120) } }
+            Behavior on x { NumberAnimation { duration: Theme.ms(130); easing.type: Easing.OutCubic } }
+            Behavior on width { NumberAnimation { duration: Theme.ms(90) } }
         }
         MouseArea {
+            id: swArea
             anchors.fill: parent
+            hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: sw.toggled(!sw.checked)
         }
     }
 
-    component SettingRow: RowLayout {
+    component SettingRow: Rectangle {
         id: sr
         property string title: ""
         property string desc: ""
         property bool checked: false
         signal toggled(bool value)
         Layout.fillWidth: true
-        spacing: 16
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 2
-            Text {
-                text: sr.title
-                font.family: Theme.fontFamily
-                font.pixelSize: 14
-                color: Theme.textColor
-            }
-            Text {
-                Layout.fillWidth: true
-                visible: sr.desc !== ""
-                text: sr.desc
-                wrapMode: Text.WordWrap
-                font.family: Theme.fontFamily
-                font.pixelSize: 12
-                color: Theme.subtext
-            }
+        implicitHeight: srRow.implicitHeight + 16
+        radius: 10
+        color: srArea.pressed ? Theme.withAlpha(Theme.primary, 0.12)
+             : (srArea.containsMouse ? Theme.withAlpha(Theme.tileHigh, 0.7) : Theme.withAlpha(Theme.tile, 0.42))
+        border.width: 1
+        border.color: srArea.containsMouse ? Theme.withAlpha(Theme.outline, 0.35) : Theme.withAlpha(Theme.outline, 0.14)
+        Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
+        Behavior on border.color { ColorAnimation { duration: Theme.ms(110) } }
+        MouseArea {
+            id: srArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: sr.toggled(!sr.checked)
         }
-        Switch { checked: sr.checked; onToggled: (v) => sr.toggled(v) }
+        RowLayout {
+            id: srRow
+            anchors.fill: parent
+            anchors.leftMargin: 14
+            anchors.rightMargin: 14
+            anchors.topMargin: 8
+            anchors.bottomMargin: 8
+            spacing: 16
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+                Text {
+                    Layout.alignment: Qt.AlignLeft
+                    text: sr.title
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 14
+                    color: Theme.textColor
+                }
+                Text {
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignLeft
+                    visible: sr.desc !== ""
+                    text: sr.desc
+                    wrapMode: Text.WordWrap
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 12
+                    color: Theme.subtext
+                }
+            }
+            Switch { checked: sr.checked; onToggled: (v) => sr.toggled(v) }
+        }
     }
 
     // Escolha de uma opção entre poucas.
@@ -285,17 +326,23 @@ Item {
                 width: optText.implicitWidth + 28
                 height: 32
                 radius: 10
-                color: opt.on ? Theme.withAlpha(Theme.primary, 0.2)
-                              : (optArea.containsMouse ? Theme.tileHigh : Theme.withAlpha(Theme.tile, 0.8))
-                border.width: opt.on ? 1 : 0
-                border.color: Theme.primary
+                color: opt.on ? Theme.withAlpha(Theme.primary, optArea.containsMouse ? 0.28 : 0.2)
+                              : (optArea.pressed ? Theme.withAlpha(Theme.primary, 0.16)
+                                 : (optArea.containsMouse ? Theme.tileHigh : Theme.withAlpha(Theme.tile, 0.8)))
+                border.width: 1
+                border.color: opt.on ? Theme.primary : (optArea.containsMouse ? Theme.withAlpha(Theme.outline, 0.45) : Theme.withAlpha(Theme.outline, 0.15))
+                scale: optArea.pressed ? 0.96 : 1
+                Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
+                Behavior on border.color { ColorAnimation { duration: Theme.ms(110) } }
+                Behavior on scale { NumberAnimation { duration: Theme.ms(90); easing.type: Easing.OutCubic } }
                 Text {
                     id: optText
                     anchors.centerIn: parent
                     text: opt.modelData.t
                     font.family: Theme.fontFamily
                     font.pixelSize: 13
-                    color: opt.on ? Theme.textColor : Theme.subtext
+                    font.weight: opt.on ? Font.Medium : Font.Normal
+                    color: opt.on || optArea.containsMouse ? Theme.textColor : Theme.subtext
                 }
                 MouseArea {
                     id: optArea
@@ -317,7 +364,13 @@ Item {
         height: 28
         radius: 8
         opacity: sb.enabledBtn ? 1 : 0.35
-        color: sbArea.containsMouse && sb.enabledBtn ? Theme.tileHigh : Theme.withAlpha(Theme.tile, 0.8)
+        color: sbArea.pressed && sb.enabledBtn ? Theme.withAlpha(Theme.primary, 0.22)
+             : (sbArea.containsMouse && sb.enabledBtn ? Theme.tileHigh : Theme.withAlpha(Theme.tile, 0.8))
+        border.width: 1
+        border.color: sbArea.containsMouse && sb.enabledBtn ? Theme.withAlpha(Theme.outline, 0.45) : Theme.withAlpha(Theme.outline, 0.15)
+        scale: sbArea.pressed && sb.enabledBtn ? 0.94 : 1
+        Behavior on color { ColorAnimation { duration: Theme.ms(100) } }
+        Behavior on scale { NumberAnimation { duration: Theme.ms(90); easing.type: Easing.OutCubic } }
         Text {
             id: sbText
             anchors.centerIn: parent
@@ -475,10 +528,19 @@ Item {
                     }
                     Item { Layout.fillWidth: true }
                     Rectangle {
-                        Layout.preferredWidth: 250
+                        Layout.preferredWidth: 260
                         Layout.preferredHeight: 36
                         radius: 10
-                        color: Theme.withAlpha(Theme.tile, 0.9)
+                        color: search.activeFocus ? Theme.tileHigh : Theme.withAlpha(Theme.tile, 0.9)
+                        border.width: 1
+                        border.color: search.activeFocus ? Theme.primary : Theme.withAlpha(Theme.outline, 0.25)
+                        Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
+                        Behavior on border.color { ColorAnimation { duration: Theme.ms(110) } }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.IBeamCursor
+                            onClicked: search.forceActiveFocus()
+                        }
                         Text {
                             anchors.left: parent.left
                             anchors.leftMargin: 10
@@ -486,13 +548,14 @@ Item {
                             text: Theme.icons.magnify
                             font.family: Theme.iconFontFamily
                             font.pixelSize: 15
-                            color: Theme.subtext
+                            color: search.activeFocus ? Theme.primary : Theme.subtext
+                            Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
                         }
                         TextInput {
                             id: search
                             anchors.fill: parent
                             anchors.leftMargin: 34
-                            anchors.rightMargin: 10
+                            anchors.rightMargin: search.text !== "" ? 30 : 10
                             verticalAlignment: TextInput.AlignVCenter
                             font.family: Theme.fontFamily
                             font.pixelSize: 13
@@ -501,7 +564,7 @@ Item {
                             selectedTextColor: Theme.background
                             clip: true
                             onTextChanged: table.query = text
-                            Keys.onEscapePressed: if (view.closeOnEscape) view.closeRequested(); else text = ""
+                            Keys.onEscapePressed: if (text !== "") text = ""; else if (view.closeOnEscape) view.closeRequested()
                         }
                         Text {
                             anchors.left: parent.left
@@ -513,6 +576,28 @@ Item {
                             font.pixelSize: 13
                             color: Theme.withAlpha(Theme.subtext, 0.8)
                         }
+                        Rectangle {
+                            visible: search.text !== ""
+                            anchors.right: parent.right
+                            anchors.rightMargin: 6
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 22; height: 22; radius: 11
+                            color: clearArea.containsMouse ? Theme.withAlpha(Theme.subtext, 0.25) : "transparent"
+                            Text {
+                                anchors.centerIn: parent
+                                text: Theme.icons.close
+                                font.family: Theme.iconFontFamily
+                                font.pixelSize: 12
+                                color: Theme.subtext
+                            }
+                            MouseArea {
+                                id: clearArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: { search.text = ""; search.forceActiveFocus(); }
+                            }
+                        }
                     }
                     Rectangle {
                         id: endBtn
@@ -522,8 +607,11 @@ Item {
                         Layout.preferredHeight: 36
                         radius: 10
                         opacity: endBtn.can ? 1 : 0.4
-                        color: endBtn.forced ? Theme.critical
+                        color: endBtn.forced ? (endArea.containsMouse ? Qt.lighter(Theme.critical, 1.08) : Theme.critical)
                                : (endArea.containsMouse && endBtn.can ? Theme.primary : Theme.withAlpha(Theme.primary, 0.85))
+                        scale: endArea.pressed && endBtn.can ? 0.96 : 1
+                        Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
+                        Behavior on scale { NumberAnimation { duration: Theme.ms(90); easing.type: Easing.OutCubic } }
                         Text {
                             id: endLabel
                             anchors.centerIn: parent
@@ -629,10 +717,16 @@ Item {
                                 width: resCol.width
                                 height: 78
                                 radius: 12
-                                color: tile.on ? Theme.withAlpha(tile.info.color, 0.16)
-                                               : (tileArea.containsMouse ? Theme.withAlpha(Theme.tile, 0.85) : Theme.withAlpha(Theme.tile, 0.45))
-                                border.width: tile.on ? 1 : 0
-                                border.color: Theme.withAlpha(tile.info.color, 0.7)
+                                color: tile.on ? Theme.withAlpha(tile.info.color, tileArea.containsMouse ? 0.22 : 0.16)
+                                               : (tileArea.pressed ? Theme.withAlpha(tile.info.color, 0.14)
+                                                  : (tileArea.containsMouse ? Theme.withAlpha(Theme.tileHigh, 0.85) : Theme.withAlpha(Theme.tile, 0.45)))
+                                border.width: 1
+                                border.color: tile.on ? Theme.withAlpha(tile.info.color, 0.75)
+                                                      : (tileArea.containsMouse ? Theme.withAlpha(Theme.outline, 0.35) : Theme.withAlpha(Theme.outline, 0.12))
+                                scale: tileArea.pressed ? 0.98 : 1
+                                Behavior on color { ColorAnimation { duration: Theme.ms(110) } }
+                                Behavior on border.color { ColorAnimation { duration: Theme.ms(110) } }
+                                Behavior on scale { NumberAnimation { duration: Theme.ms(90); easing.type: Easing.OutCubic } }
                                 TaskGraph {
                                     id: mini
                                     anchors.left: parent.left

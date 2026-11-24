@@ -16,6 +16,7 @@ import "."
 PanelWindow {
     id: osdWindow
 
+    visible: osdWindow.open || pill.opacity > 0.01
     anchors { top: true; left: true; right: true }
     implicitHeight: 110
     color: "transparent"

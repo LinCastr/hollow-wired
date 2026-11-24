@@ -1,6 +1,7 @@
 singleton Theme 1.0 Theme.qml
 singleton SysStats 1.0 SysStats.qml
 singleton NotifService 1.0 NotifService.qml
+singleton LockConfig 1.0 LockConfig.qml
 LockView 1.0 LockView.qml
 LockShape 1.0 LockShape.qml
 LockWave 1.0 LockWave.qml

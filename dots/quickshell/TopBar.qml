@@ -185,8 +185,20 @@ PanelWindow {
 
     // --- brilho (sysfs; sysfs não avisa mudança, então relê a cada 2s) ---
     property real brightness: 0
-    FileView { id: brCur; path: "/sys/class/backlight/intel_backlight/brightness"; blockLoading: true }
-    FileView { id: brMax; path: "/sys/class/backlight/intel_backlight/max_brightness"; blockLoading: true }
+    FileView {
+        id: brCur
+        path: "/sys/class/backlight/intel_backlight/brightness"
+        blockLoading: true
+        printErrors: false
+        onLoaded: {
+            if (!brHold.running && !brSet.running && bar.brPending < 0 && !bar.brExternal) {
+                const cur = parseFloat(text());
+                const mx = parseFloat(brMax.text());
+                if (!isNaN(cur) && mx > 0) bar.brightness = Math.max(0.01, Math.min(1, cur / mx));
+            }
+        }
+    }
+    FileView { id: brMax; path: "/sys/class/backlight/intel_backlight/max_brightness"; blockLoading: true; printErrors: false }
     // Tela desta barra. Notebook: sysfs (rápido). Monitor externo: o brilho
     // do próprio monitor por DDC/CI (rice-brightness), lido a cada 10 s — cada
     // leitura ocupa o barramento do monitor por ~0,3 s.
@@ -198,39 +210,55 @@ PanelWindow {
         stdout: StdioCollector {
             onStreamFinished: {
                 const v = parseInt(text.trim());
-                if (!isNaN(v) && !brHold.running && !brSet.running) bar.brightness = v / 100;
+                if (!isNaN(v) && !brHold.running && !brSet.running && bar.brPending < 0)
+                    bar.brightness = Math.max(0.01, Math.min(1, v / 100));
             }
         }
     }
     Timer {
-        interval: bar.brExternal ? 10000 : 2000
+        interval: bar.brExternal ? 10000 : 3000
         running: true
         repeat: true
         triggeredOnStart: true
         onTriggered: {
             // Logo depois de uma mudança feita aqui, o sysfs ainda pode ter o
             // valor antigo; reler agora desfazia o que o usuário acabou de rolar.
-            if (brHold.running || brSet.running) return;
-            if (bar.brExternal) { if (!brGet.running) brGet.running = true; return; }
+            if (brHold.running || brSet.running || bar.brPending >= 0) return;
+            if (bar.brExternal) {
+                if (!brGet.running) {
+                    brGet.command = ["rice-brightness", "get", bar.brScreen];
+                    brGet.running = true;
+                }
+                return;
+            }
             brCur.reload();
-            bar.brightness = Math.max(0, Math.min(1, (parseFloat(brCur.text()) || 0) / (parseFloat(brMax.text()) || 1)));
+            const cur = parseFloat(brCur.text());
+            const mx = parseFloat(brMax.text());
+            if (!isNaN(cur) && mx > 0) bar.brightness = Math.max(0.01, Math.min(1, cur / mx));
         }
     }
-    Timer { id: brHold; interval: 1500 }
-    // Um brightnessctl por vez: com a roda chegam vários pedidos seguidos, e
-    // `running = true` num processo que já está rodando é ignorado — o valor
-    // final se perdia. O pedido mais recente fica guardado e roda na saída.
+    Timer { id: brHold; interval: 2200 }
+    // Um rice-brightness por vez; o pedido mais recente sempre roda ao sair
+    // via Timer curto para evitar perder o valor no mesmo tick do onExited.
     property int brPending: -1
+    Timer {
+        id: brFlush
+        interval: 15
+        onTriggered: {
+            if (bar.brPending >= 0 && !brSet.running) {
+                const pct = bar.brPending;
+                bar.brPending = -1;
+                brSet.command = ["rice-brightness", "set", String(pct), bar.brScreen];
+                brSet.running = true;
+            }
+        }
+    }
     Process {
         id: brSet
-        property int pct: 0
-        command: ["rice-brightness", "set", String(pct), bar.brScreen]
+        command: ["rice-brightness", "set", "100", ""]
         onExited: {
-            if (bar.brPending >= 0) {
-                pct = bar.brPending;
-                bar.brPending = -1;
-                running = true;
-            }
+            brHold.restart();
+            if (bar.brPending >= 0) brFlush.restart();
         }
     }
     function setBrightness(v) {
@@ -240,7 +268,8 @@ PanelWindow {
         if (brSet.running) {
             brPending = pct;
         } else {
-            brSet.pct = pct;
+            brPending = -1;
+            brSet.command = ["rice-brightness", "set", String(pct), bar.brScreen];
             brSet.running = true;
         }
     }
