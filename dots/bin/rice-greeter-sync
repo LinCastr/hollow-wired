@@ -41,9 +41,23 @@ if ! grep -q "LockConfig" "$GREETER_DIR/qmldir" 2>/dev/null; then
     echo "singleton LockConfig 1.0 LockConfig.qml" | sudo tee -a "$GREETER_DIR/qmldir" >/dev/null
 fi
 if [ -f "$SRC_CFG" ]; then
-    sudo install -d -m 755 /var/lib/greeter/.config/hollow-wired
-    sudo install -m 644 "$SRC_CFG" /var/lib/greeter/.config/hollow-wired/lock-config.json
-    sudo chown -R greeter:greeter /var/lib/greeter/.config/hollow-wired 2>/dev/null || true
+    # O rice-greeter usa /var/lib/hollow-wired-greeter como HOME do greeter
+    # (com shared/ lido via symlink por ~/.config/hollow-wired/lock-config.json).
+    if [ -d /var/lib/hollow-wired-greeter/shared ]; then
+        sudo install -m 644 "$SRC_CFG" /var/lib/hollow-wired-greeter/shared/lock-config.json
+        sudo install -d -m 755 /var/lib/hollow-wired-greeter/.config/hollow-wired
+        sudo ln -sfn /var/lib/hollow-wired-greeter/shared/lock-config.json \
+            /var/lib/hollow-wired-greeter/.config/hollow-wired/lock-config.json
+        sudo chown -h greeter:greeter /var/lib/hollow-wired-greeter/.config/hollow-wired/lock-config.json 2>/dev/null || true
+    elif [ -d /var/lib/hollow-wired-greeter ]; then
+        sudo install -d -m 755 /var/lib/hollow-wired-greeter/.config/hollow-wired
+        sudo install -m 644 "$SRC_CFG" /var/lib/hollow-wired-greeter/.config/hollow-wired/lock-config.json
+        sudo chown -R greeter:greeter /var/lib/hollow-wired-greeter/.config/hollow-wired 2>/dev/null || true
+    else
+        sudo install -d -m 755 /var/lib/greeter/.config/hollow-wired
+        sudo install -m 644 "$SRC_CFG" /var/lib/greeter/.config/hollow-wired/lock-config.json
+        sudo chown -R greeter:greeter /var/lib/greeter/.config/hollow-wired 2>/dev/null || true
+    fi
 fi
 
 echo "Sincronização concluída com sucesso."

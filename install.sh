@@ -42,7 +42,13 @@ if [ -z "$SCRIPT_DIR" ] || [ ! -d "$SCRIPT_DIR/dots" ]; then
     echo -e "\033[38;2;34;211;238m[*] Execução remota detectada. Clonando repositório hollow-wired...\033[0m"
     if ! command -v git >/dev/null 2>&1; then
         echo -e "\033[38;2;248;113;113m[!] Git não encontrado. Instalando git...\033[0m"
-        sudo pacman -S --needed --noconfirm git
+        # Em ISOs antigas o banco local pode estar desatualizado (404 nos mirrors);
+        # tenta direto primeiro e, se falhar, atualiza o sistema junto para evitar partial upgrade.
+        sudo pacman -S --needed --noconfirm git 2>/dev/null || {
+            sudo pacman -Sy --needed --noconfirm archlinux-keyring 2>/dev/null || true
+            grep -qi "cachyos" /etc/os-release 2>/dev/null && sudo pacman -Sy --needed --noconfirm cachyos-keyring 2>/dev/null || true
+            sudo pacman -Syu --needed --noconfirm git
+        }
     fi
     mkdir -p "$(dirname "$TARGET_REPO")"
     # Instalações antigas clonavam em ~/projetos/hollow-wired. Se aquele clone
@@ -60,7 +66,7 @@ if [ -z "$SCRIPT_DIR" ] || [ ! -d "$SCRIPT_DIR/dots" ]; then
         echo -e "\033[38;2;52;211;153m[*] Repositório existente em $TARGET_REPO. Atualizando...\033[0m"
         git -C "$TARGET_REPO" pull --ff-only origin main || true
     else
-        git clone https://github.com/Valcones47/hollow-wired.git "$TARGET_REPO"
+        git clone https://github.com/LinCastr/hollow-wired.git "$TARGET_REPO"
     fi
     # Reexecuta com terminal interativo (/dev/tty) para suportar animações e prompts
     exec bash "$TARGET_REPO/install.sh" "$@" </dev/tty
@@ -100,11 +106,6 @@ show_lain_gif() {
     local title="${3:-LAIN.SYS // WIRED PROTOCOL}"
     local subtitle="${4:-Conectando à rede...}"
     local size="${5:-36x18}"
-
-    # Se chafa não estiver instalado, tenta instalar rapidamente
-    if ! command -v chafa >/dev/null 2>&1; then
-        sudo pacman -S --needed --noconfirm chafa >/dev/null 2>&1 || true
-    fi
 
     echo -e "\n${PURPLE}╭──────────────────────────────────────────────────────────────╮${NC}"
     echo -e "${PURPLE}│${NC}  ${PINK}♥${NC} ${BOLD}${WHITE}$title${NC}"
@@ -180,13 +181,13 @@ else
     info_msg "Distribuição: ${CYAN}Arch Linux detectado${NC}"
 fi
 
-CPU_MODEL=$(lscpu | grep "Model name:" | sed 's/Model name:[ \t]*//' || echo "Processador Compatível")
+CPU_MODEL=$(LC_ALL=C lscpu | grep "Model name:" | sed 's/Model name:[ \t]*//' || echo "Processador Compatível")
 info_msg "Processador: ${WHITE}$CPU_MODEL${NC}"
 
 # Detecção informativa de GPU & Verificação de Séries Legadas da NVIDIA (900 / 1000)
-# Sem o pciutils (instalação mínima) o lspci não existe e a detecção saía vazia.
-command -v lspci >/dev/null 2>&1 || sudo pacman -S --needed --noconfirm pciutils >/dev/null 2>&1 || true
-GPU_INFO=$(lspci 2>/dev/null | grep -Ei "vga|3d" | sed 's/.*: //g' | paste -sd '|' - | sed 's/|/ | /g')
+# Não chama pacman aqui (antes do -Su): em ISOs antigas daria 404/partial upgrade.
+# Se pciutils faltar numa instalação mínima, o lspci volta a rodar após o pacman -Su.
+GPU_INFO=$(lspci 2>/dev/null | grep -Ei "vga|3d|display" | sed 's/.*: //g' | paste -sd '|' - | sed 's/|/ | /g' || true)
 GPU_INFO="${GPU_INFO:-Gráficos Genéricos}"
 info_msg "Placa(s) de Vídeo: ${WHITE}$GPU_INFO${NC}"
 
@@ -232,29 +233,6 @@ if [ -d /sys/class/power_supply/BAT0 ] || [ -d /sys/class/power_supply/BAT1 ]; t
     CHASSIS="Notebook"
 fi
 info_msg "Chassi detectado: ${WHITE}$CHASSIS${NC}"
-
-# Detecção e instalação do AUR Helper — yay é o principal; paru só é usado
-# quando já está instalado e o yay não.
-AUR_HELPER=""
-if command -v yay >/dev/null 2>&1; then
-    AUR_HELPER="yay"
-elif command -v paru >/dev/null 2>&1; then
-    AUR_HELPER="paru"
-else
-    warn_msg "Nenhum AUR helper encontrado (yay/paru). Instalando yay..."
-    sudo pacman -S --needed --noconfirm base-devel git
-    if pacman -Si yay >/dev/null 2>&1; then
-        # CachyOS (e outros) trazem o yay no repositório: sem compilar nada.
-        sudo pacman -S --needed --noconfirm yay
-    else
-        # Sobra de uma tentativa anterior faria o clone falhar e, com set -e, abortaria tudo.
-        rm -rf /tmp/yay-bin
-        git clone https://aur.archlinux.org/yay-bin.git /tmp/yay-bin
-        (cd /tmp/yay-bin && makepkg -si --noconfirm)
-    fi
-    AUR_HELPER="yay"
-fi
-ok_msg "AUR Helper ativo: ${GREEN}$AUR_HELPER${NC}"
 
 # ------------------------------------------------------------------------------
 # ETAPA 2: INSTALAÇÃO DE DEPENDÊNCIAS DO RICE
@@ -312,6 +290,37 @@ if ! sudo pacman -Su --noconfirm; then
     warn_msg "A atualização do sistema falhou. Rode ${WHITE}sudo pacman -Syu${NC} num terminal, resolva o que ele pedir e rode o instalador de novo."
     exit 1
 fi
+
+# Se pciutils não existia na Etapa 1 (instalação mínima), instala agora após -Su e refaz GPU_INFO.
+if ! command -v lspci >/dev/null 2>&1; then
+    sudo pacman -S --needed --noconfirm pciutils >/dev/null 2>&1 || true
+    GPU_INFO=$(lspci 2>/dev/null | grep -Ei "vga|3d|display" | sed 's/.*: //g' | paste -sd '|' - | sed 's/|/ | /g' || true)
+    GPU_INFO="${GPU_INFO:-Gráficos Genéricos}"
+fi
+
+# Detecção e instalação do AUR Helper — só depois do pacman -Su para evitar 404
+# e partial upgrade (libalpm) em instalações vindas de ISOs antigas.
+# yay é o principal; paru só é usado quando já está instalado e o yay não.
+AUR_HELPER=""
+if command -v yay >/dev/null 2>&1; then
+    AUR_HELPER="yay"
+elif command -v paru >/dev/null 2>&1; then
+    AUR_HELPER="paru"
+else
+    warn_msg "Nenhum AUR helper encontrado (yay/paru). Instalando yay..."
+    sudo pacman -S --needed --noconfirm base-devel git
+    if pacman -Si yay >/dev/null 2>&1; then
+        # CachyOS (e outros) trazem o yay no repositório: sem compilar nada.
+        sudo pacman -S --needed --noconfirm yay
+    else
+        # Sobra de uma tentativa anterior faria o clone falhar e, com set -e, abortaria tudo.
+        rm -rf /tmp/yay-bin
+        git clone https://aur.archlinux.org/yay-bin.git /tmp/yay-bin
+        (cd /tmp/yay-bin && makepkg -si --noconfirm)
+    fi
+    AUR_HELPER="yay"
+fi
+ok_msg "AUR Helper ativo: ${GREEN}$AUR_HELPER${NC}"
 
 # Primeiro wallpaper do rice: um dos que vêm com o CachyOS (rice-wallpaper-set).
 if [ "$IS_CACHYOS" = true ]; then
@@ -495,8 +504,16 @@ if [ -d "$SCRIPT_DIR/dots/servicemenus" ]; then
     cp -a "$SCRIPT_DIR/dots/servicemenus/rice-add-app.desktop" "$HOME/.local/share/kio/servicemenus/" 2>/dev/null || true
     chmod +x "$HOME/.local/share/kio/servicemenus/rice-add-app.desktop" 2>/dev/null || true
 fi
-cp -a --remove-destination "$SCRIPT_DIR/dots/bin/"* "$HOME/.local/bin/"
-chmod +x "$HOME/.local/bin/"*
+for src in "$SCRIPT_DIR/dots/bin/"*; do
+    [ -f "$src" ] || continue
+    install -m755 "$src" "$HOME/.local/bin/$(basename "$src")"
+done
+# Garante ~/.local/bin no PATH desta própria execução do instalador (os scripts
+# chamados abaixo, como rice-wallpaper-set e rice-greeter, dependem disso).
+case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) export PATH="$HOME/.local/bin:$PATH" ;;
+esac
 
 # Processador com 2 threads ou menos (Celeron/Pentium antigos): a instalação nova
 # já nasce no perfil de desempenho "mínimo" (sem desfoque, sombras e animações,
@@ -533,11 +550,20 @@ fi
 echo "$SCRIPT_DIR" > "$HOME/.config/hollow-wired-repo"
 echo "$SCRIPT_DIR" > "$HOME/.config/hyprland-setup-repo"
 
-# 8. Garantir ~/.local/bin no PATH do usuário
-if ! echo "$PATH" | grep -q "$HOME/.local/bin"; then
+# 8. Garantir ~/.local/bin no PATH persistente dos shells do usuário
+if [ -f "$HOME/.bashrc" ] && ! grep -q '\.local/bin' "$HOME/.bashrc" 2>/dev/null; then
     echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.bashrc"
-    [ -f "$HOME/.zshrc" ] && echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.zshrc"
-    info_msg "Adicionado ~/.local/bin ao PATH em ~/.bashrc / ~/.zshrc"
+    info_msg "Adicionado ~/.local/bin ao PATH em ~/.bashrc"
+fi
+if [ -f "$HOME/.zshrc" ] && ! grep -q '\.local/bin' "$HOME/.zshrc" 2>/dev/null; then
+    echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.zshrc"
+    info_msg "Adicionado ~/.local/bin ao PATH em ~/.zshrc"
+fi
+if command -v fish >/dev/null 2>&1 && [ -f "$HOME/.config/fish/config.fish" ] \
+    && ! grep -q '\.local/bin' "$HOME/.config/fish/config.fish" 2>/dev/null \
+    && ! grep -q '\.local/bin' /usr/share/cachyos-fish-config/cachyos-config.fish 2>/dev/null; then
+    echo 'fish_add_path ~/.local/bin' >> "$HOME/.config/fish/config.fish"
+    info_msg "Adicionado ~/.local/bin ao PATH em ~/.config/fish/config.fish"
 fi
 
 # 9. Configuração de Temas de Ícones e Aparência GTK
@@ -548,12 +574,16 @@ if command -v gsettings >/dev/null 2>&1; then
 fi
 sudo ln -sf /usr/share/icons/*.png /usr/share/pixmaps/ 2>/dev/null || true
 
-# 9. Avatar Inicial se não existir
+# 10. Avatar Inicial se não existir
 if [ ! -f "$HOME/.face.webp" ] && [ ! -f "$HOME/.face" ]; then
     touch "$HOME/.face"
 fi
 
-"$HOME/.local/bin/rice-portals" 2>/dev/null || true
+# Só aplica portais do Hyprland ao vivo se já estivermos dentro do Hyprland;
+# rodar isso dentro do KDE Plasma sobrescrevia XDG_CURRENT_DESKTOP da sessão ativa.
+if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+    "$HOME/.local/bin/rice-portals" 2>/dev/null || true
+fi
 ok_msg "Dotfiles, scripts e assets aplicados com perfeição!"
 
 # ------------------------------------------------------------------------------
@@ -619,7 +649,7 @@ zen_installed() {
 }
 HAS_BROWSER=false
 zen_installed && HAS_BROWSER=true
-for b in firefox chromium google-chrome-stable brave vivaldi-stable librewolf microsoft-edge-stable; do
+for b in cachy-browser firefox chromium google-chrome-stable brave vivaldi-stable librewolf microsoft-edge-stable; do
     command -v "$b" >/dev/null 2>&1 && HAS_BROWSER=true && break
 done
 if [ "$HAS_BROWSER" = false ]; then
@@ -637,14 +667,14 @@ fi
 # A dock vem com o Zen fixado. Sem ele, fixa o navegador padrão que existir
 # (senão a dock ficava sem navegador nenhum).
 if ! zen_installed && [ -f "$HOME/.config/quickshell/dock.json" ] && command -v jq >/dev/null 2>&1; then
-    BROWSER_ID=$(xdg-settings get default-web-browser 2>/dev/null | sed 's/\.desktop$//')
+    BROWSER_ID=$(xdg-settings get default-web-browser 2>/dev/null | sed 's/\.desktop$//' || true)
     if [ -z "$BROWSER_ID" ]; then
-        for b in firefox chromium brave-browser google-chrome vivaldi-stable; do
+        for b in cachy-browser firefox chromium brave-browser google-chrome vivaldi-stable librewolf; do
             [ -f "/usr/share/applications/$b.desktop" ] && BROWSER_ID=$b && break
         done
     fi
     if [ -n "$BROWSER_ID" ]; then
-        tmp_dock=$(jq --arg b "$BROWSER_ID" '.pins = [.pins[] | if . == "zen" then $b else . end]' "$HOME/.config/quickshell/dock.json" 2>/dev/null)
+        tmp_dock=$(jq --arg b "$BROWSER_ID" '.pins = [.pins[] | if . == "zen" then $b else . end]' "$HOME/.config/quickshell/dock.json" 2>/dev/null || true)
         [ -n "$tmp_dock" ] && printf '%s\n' "$tmp_dock" > "$HOME/.config/quickshell/dock.json"
     fi
 fi
@@ -692,14 +722,25 @@ else
     fi
 fi
 
+# Garante um wallpaper estático + paleta wallust ANTES de configurar SDDM/Limine/Greeter
+# (assim a tela de login já nasce com fundo e cores corretos). O próprio --ensure
+# pula sozinho se o Waywallen já tiver um wallpaper configurado, e não sobe o
+# daemon hyprpaper quando o instalador roda fora do Hyprland (ex.: no KDE Plasma).
+gear_msg "Preparando papel de parede inicial e paleta de cores..."
+"$HOME/.local/bin/rice-wallpaper-set" --ensure >/dev/null 2>&1 || true
+ok_msg "Papel de parede inicial e paleta prontos (troque quando quiser com Super + S)."
+
 # Opcional: Tela de Login SDDM & Bootloader Limine
 echo -e "\n${CYAN}◈ [OPCIONAL] Deseja configurar o SDDM (SilentSDDM) e o Bootloader Limine com tema do rice?${NC}"
 read -rp "  Configurar Login e Boot agora? [s/N]: " APPLY_BOOT || true
 APPLY_BOOT=${APPLY_BOOT:-n}
 if [[ "$APPLY_BOOT" =~ ^[Ss]$ ]]; then
     gear_msg "Executando rice-apply-boot-login..."
-    sudo "$HOME/.local/bin/rice-apply-boot-login" || true
-    ok_msg "SDDM e Limine configurados com sucesso!"
+    if sudo "$HOME/.local/bin/rice-apply-boot-login"; then
+        ok_msg "SDDM e bootloader configurados com sucesso!"
+    else
+        warn_msg "Houve um aviso ao configurar SDDM/Limine (verifique a saída acima; o resto do rice segue normalmente)."
+    fi
 fi
 
 # Opcional: tela de login do rice (greetd) no lugar do SDDM
@@ -718,7 +759,7 @@ fi
 # Opcional: Driver Proprietário Legado NVIDIA para Séries 900 / 1000 (Maxwell / Pascal)
 if [ "$IS_LEGACY_NVIDIA" = true ]; then
     echo -e "\n${CYAN}◈ [OPCIONAL] Placa NVIDIA ${WHITE}$LEGACY_NVIDIA_NAME${CYAN} detectada!${NC}"
-    if pacman -Q nvidia-580xx-dkms >/dev/null 2>&1 || pacman -Q nvidia-550xx-dkms >/dev/null 2>&1 || pacman -Q nvidia-dkms >/dev/null 2>&1; then
+    if pacman -Q nvidia-580xx-dkms >/dev/null 2>&1 || pacman -Q nvidia-550xx-dkms >/dev/null 2>&1 || pacman -Q nvidia-dkms >/dev/null 2>&1 || pacman -Q linux-cachyos-nvidia >/dev/null 2>&1; then
         ok_msg "Driver proprietário NVIDIA já está instalado no sistema."
     else
         echo -e "  ${GRAY}Os drivers abertos (nouveau) travam GPUs dessa série em clock mínimo de repouso (~135 MHz).${NC}"
@@ -727,24 +768,35 @@ if [ "$IS_LEGACY_NVIDIA" = true ]; then
         INSTALL_LEGACY_NV=${INSTALL_LEGACY_NV:-n}
         if [[ "$INSTALL_LEGACY_NV" =~ ^[Ss]$ ]]; then
             gear_msg "Instalando driver proprietário nvidia-580xx..."
-            
+            NV_OK=false
             # Tenta via chwd se disponível, senão via pacman direto (repo cachyos), senão via AUR helper
-            if command -v chwd >/dev/null 2>&1 && chwd -i nvidia-dkms-580xx 2>/dev/null; then
+            if command -v chwd >/dev/null 2>&1 && sudo chwd -i nvidia-dkms-580xx 2>/dev/null; then
                 ok_msg "Perfil nvidia-dkms-580xx aplicado com sucesso via chwd!"
+                NV_OK=true
             elif pacman -Si nvidia-580xx-dkms >/dev/null 2>&1; then
-                sudo pacman -S --needed --noconfirm nvidia-580xx-dkms nvidia-580xx-utils lib32-nvidia-580xx-utils
+                if sudo pacman -S --needed --noconfirm nvidia-580xx-dkms nvidia-580xx-utils lib32-nvidia-580xx-utils \
+                    || sudo pacman -S --needed --noconfirm nvidia-580xx-dkms nvidia-580xx-utils; then
+                    NV_OK=true
+                fi
             else
-                $AUR_HELPER -S --needed --noconfirm nvidia-580xx-dkms nvidia-580xx-utils lib32-nvidia-580xx-utils 2>/dev/null || \
-                $AUR_HELPER -S --needed --noconfirm nvidia-550xx-dkms nvidia-550xx-utils lib32-nvidia-550xx-utils
+                if $AUR_HELPER -S --needed --noconfirm nvidia-580xx-dkms nvidia-580xx-utils lib32-nvidia-580xx-utils 2>/dev/null \
+                    || $AUR_HELPER -S --needed --noconfirm nvidia-580xx-dkms nvidia-580xx-utils 2>/dev/null \
+                    || $AUR_HELPER -S --needed --noconfirm nvidia-550xx-dkms nvidia-550xx-utils; then
+                    NV_OK=true
+                fi
             fi
-            
-            gear_msg "Configurando nvidia-drm.modeset=1 e preservação de VRAM em /etc/modprobe.d/nvidia.conf..."
-            sudo bash -c 'cat << "EOF" > /etc/modprobe.d/nvidia.conf
+
+            if [ "$NV_OK" = true ]; then
+                gear_msg "Configurando nvidia-drm.modeset=1 e preservação de VRAM em /etc/modprobe.d/nvidia.conf..."
+                sudo bash -c 'cat << "EOF" > /etc/modprobe.d/nvidia.conf
 options nvidia-drm modeset=1 fbdev=1
 options nvidia NVreg_PreserveVideoMemoryAllocations=1
 EOF'
-            sudo systemctl enable nvidia-suspend.service nvidia-hibernate.service nvidia-resume.service 2>/dev/null || true
-            ok_msg "Driver legado nvidia-580xx e serviços de kernel configurados com sucesso!"
+                sudo systemctl enable nvidia-suspend.service nvidia-hibernate.service nvidia-resume.service 2>/dev/null || true
+                ok_msg "Driver legado nvidia-580xx e serviços de kernel configurados com sucesso!"
+            else
+                warn_msg "Não foi possível instalar o driver legado NVIDIA automaticamente (o resto do rice segue normalmente)."
+            fi
         fi
     fi
 fi
@@ -827,18 +879,6 @@ if [ -d /etc/NetworkManager ] && [ ! -f "$PS_CONF" ]; then
     sudo mkdir -p /etc/NetworkManager/conf.d
     printf '[connection]\n# hollow-wired: economia de energia do Wi-Fi (2 = desligada, 3 = ligada)\nwifi.powersave = 2\n' \
         | sudo tee "$PS_CONF" >/dev/null && ok_msg "Economia de energia do Wi-Fi desligada (mais velocidade)."
-fi
-
-# ------------------------------------------------------------------------------
-# PAPEL DE PAREDE GARANTIDO
-# ------------------------------------------------------------------------------
-# Sem Wallpaper Engine, a área de trabalho abria totalmente preta e o wallust não
-# tinha imagem nenhuma de onde tirar a paleta. Aqui garantimos que sempre exista
-# um wallpaper — o do usuário, se houver, ou um gerado com as cores do tema.
-if ! flatpak info org.waywallen.waywallen >/dev/null 2>&1; then
-    gear_msg "Nenhum Wallpaper Engine detectado — definindo papel de parede estático..."
-    "$HOME/.local/bin/rice-wallpaper-set" --ensure >/dev/null 2>&1 || true
-    ok_msg "Papel de parede definido (troque quando quiser com Super + S)."
 fi
 
 # ------------------------------------------------------------------------------

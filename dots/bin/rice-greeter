@@ -68,7 +68,7 @@ build_config() {
     mkdir -p "$dest/i18n"
     cp "$dots/greeter/shell.qml" "$dots/greeter/NotifService.qml" "$dots/greeter/qmldir" "$dest/"
     local f
-    for f in Theme.qml SysStats.qml LockView.qml LockShape.qml LockWave.qml; do
+    for f in Theme.qml SysStats.qml LockConfig.qml LockView.qml LockVideoBg.qml LockShape.qml LockWave.qml; do
         cp "$dots/quickshell/$f" "$dest/"
     done
     cp "$dots/quickshell/i18n/"*.json "$dest/i18n/"
@@ -77,9 +77,10 @@ build_config() {
 # Mantém a home do greeter no formato que o Theme.qml espera ($1 = home).
 link_home() {
     local home="$1" cfg="$2"
-    mkdir -p "$home/.cache/wallust" "$home/.config/quickshell"
+    mkdir -p "$home/.cache/wallust" "$home/.config/quickshell" "$home/.config/hollow-wired"
     ln -sfn "$home/shared/colors-quickshell.json" "$home/.cache/wallust/colors-quickshell.json"
     ln -sfn "$home/shared/locale.json" "$home/.config/quickshell/locale.json"
+    ln -sfn "$home/shared/lock-config.json" "$home/.config/hollow-wired/lock-config.json"
     ln -sfn "$cfg/i18n" "$home/.config/quickshell/i18n"
 }
 
@@ -92,6 +93,11 @@ do_sync() {
 
     cp -f "$h/.cache/wallust/colors-quickshell.json" "$dest/colors-quickshell.json" 2>/dev/null || true
     cp -f "$h/.config/quickshell/locale.json" "$dest/locale.json" 2>/dev/null || true
+    if [ -s "$h/.config/hollow-wired/lock-config.json" ]; then
+        cp -f "$h/.config/hollow-wired/lock-config.json" "$dest/lock-config.json"
+    else
+        rm -f "$dest/lock-config.json"
+    fi
     echo "$REAL_USER" > "$dest/user"
     local first
     first="$(getent passwd "$REAL_USER" | cut -d: -f5 | cut -d, -f1 | cut -d' ' -f1)"

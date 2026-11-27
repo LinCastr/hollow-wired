@@ -173,7 +173,7 @@ fi
 echo "==> Sincronizando a foto do usuário para a tela de login..."
 AVATAR_SRC=""
 for candidate in "$USER_HOME/.face" "$USER_HOME/.face.icon" "$USER_HOME/.face.png"; do
-  [ -f "$candidate" ] && AVATAR_SRC="$candidate" && break
+  [ -s "$candidate" ] && AVATAR_SRC="$candidate" && break
 done
 if [ -n "$AVATAR_SRC" ]; then
   mkdir -p /var/lib/AccountsService/icons
@@ -190,7 +190,7 @@ fi
 # ----------------------------------------------- 5. serviço e sessão padrão
 echo "==> Desativando plasmalogin.service e habilitando sddm.service..."
 systemctl disable plasmalogin.service 2>/dev/null || true
-systemctl disable gdm.service lightdm.service lxdm.service 2>/dev/null || true
+systemctl disable greetd.service gdm.service lightdm.service lxdm.service 2>/dev/null || true
 systemctl enable --force sddm.service
 
 echo "==> Escrevendo /etc/sddm.conf.d/theme.conf.user..."

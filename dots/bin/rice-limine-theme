@@ -8,17 +8,28 @@ if [ "$EUID" -ne 0 ]; then
 fi
 
 LIMINE_CONF=""
-for p in /boot/limine.conf /boot/limine/limine.conf; do
+for p in /boot/limine.conf /boot/limine/limine.conf /boot/EFI/limine/limine.conf /efi/limine.conf /efi/EFI/limine/limine.conf /boot/efi/limine.conf; do
   if [ -f "$p" ]; then
     LIMINE_CONF="$p"
     break
   fi
 done
+if [ -z "$LIMINE_CONF" ]; then
+  LIMINE_CONF="$(find /boot /efi /boot/efi -maxdepth 4 -name limine.conf 2>/dev/null | head -n1 || true)"
+fi
 
 if [ -z "$LIMINE_CONF" ]; then
-  echo "ERRO: Arquivo limine.conf não encontrado em /boot/limine.conf nem /boot/limine/limine.conf."
-  exit 1
+  echo "AVISO: limine.conf não encontrado (sistema pode usar GRUB ou systemd-boot). Pulando tema do Limine."
+  exit 0
 fi
+
+# Copia a imagem para a raiz da partição onde o limine.conf mora (/boot ou /efi).
+LIMINE_BOOT_ROOT="$(dirname "$LIMINE_CONF")"
+case "$LIMINE_CONF" in
+  /boot/efi/*) LIMINE_BOOT_ROOT="/boot/efi" ;;
+  /efi/*)      LIMINE_BOOT_ROOT="/efi" ;;
+  /boot/*)     LIMINE_BOOT_ROOT="/boot" ;;
+esac
 
 WALLPAPER_SRC="/usr/share/sddm/themes/SilentSDDM/backgrounds/current.png"
 if [ ! -f "$WALLPAPER_SRC" ]; then
@@ -28,8 +39,8 @@ fi
 if [ -f "$WALLPAPER_SRC" ]; then
   echo "==> Gerando wallpaper com blur suave e contraste para o Limine..."
   ffmpeg -y -i "$WALLPAPER_SRC" -vf "gblur=sigma=12,eq=brightness=-0.12" /tmp/limine_blurred_wallpaper.png 2>/dev/null || cp "$WALLPAPER_SRC" /tmp/limine_blurred_wallpaper.png
-  cp /tmp/limine_blurred_wallpaper.png /boot/limine-wallpaper.png
-  chmod 644 /boot/limine-wallpaper.png
+  cp /tmp/limine_blurred_wallpaper.png "$LIMINE_BOOT_ROOT/limine-wallpaper.png"
+  chmod 644 "$LIMINE_BOOT_ROOT/limine-wallpaper.png" 2>/dev/null || true
   rm -f /tmp/limine_blurred_wallpaper.png
 else
   echo "AVISO: Wallpaper não encontrado em $WALLPAPER_SRC. Continuando sem sobrescrever imagem..."

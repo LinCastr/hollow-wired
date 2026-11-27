@@ -28,6 +28,7 @@ log() { echo "$@"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
 notify() {
+    [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || return 0
     have notify-send && notify-send -a "Papel de Parede" -i preferences-desktop-wallpaper -t 3000 "$1" "${2:-}" 2>/dev/null
 }
 
@@ -114,29 +115,31 @@ apply_wallpaper() {
     printf '%s\n' "$img" > "$POINTER"
     write_hyprpaper_conf "$img"
 
-    if ! have hyprpaper; then
-        echo "[!] hyprpaper não instalado. Instale com: sudo pacman -S hyprpaper"
-        return 1
-    fi
-
-    if pgrep -x hyprpaper >/dev/null 2>&1; then
-        # Transição suave: cobre a tela com a imagem nova antes de o hyprpaper
-        # descarregar a antiga, senão a troca passa por um flash preto entre o
-        # `unload all` e o `wallpaper`. Aqui a própria imagem serve de preview.
-        # Sem o Quickshell rodando isso vira no-op e a troca segue direto.
-        if have rice-wallpaper-fade; then
-            delay=$(rice-wallpaper-fade --cover "$img" 2>/dev/null | tr -cd '0-9')
-            [ -n "$delay" ] && [ "$delay" -gt 0 ] 2>/dev/null &&
-                sleep "$(awk -v ms="$delay" 'BEGIN { printf "%.3f", ms / 1000 }')"
+    if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+        if ! have hyprpaper; then
+            echo "[!] hyprpaper não instalado. Instale com: sudo pacman -S hyprpaper"
+            return 1
         fi
-        # Troca ao vivo, sem reiniciar o daemon (no 0.8 não há mais
-        # preload/unload: o "wallpaper" carrega sozinho).
-        hyprctl hyprpaper wallpaper ",$img" >/dev/null 2>&1
-        # A camada do --cover só sai com reveal (senão ficava até o limite de
-        # segurança, onda + 2,5 s).
-        have rice-wallpaper-fade && rice-wallpaper-fade --reveal-when-ready "" >/dev/null 2>&1
-    else
-        (setsid hyprpaper >/dev/null 2>&1 &)
+
+        if pgrep -x hyprpaper >/dev/null 2>&1; then
+            # Transição suave: cobre a tela com a imagem nova antes de o hyprpaper
+            # descarregar a antiga, senão a troca passa por um flash preto entre o
+            # `unload all` e o `wallpaper`. Aqui a própria imagem serve de preview.
+            # Sem o Quickshell rodando isso vira no-op e a troca segue direto.
+            if have rice-wallpaper-fade; then
+                delay=$(rice-wallpaper-fade --cover "$img" 2>/dev/null | tr -cd '0-9')
+                [ -n "$delay" ] && [ "$delay" -gt 0 ] 2>/dev/null &&
+                    sleep "$(awk -v ms="$delay" 'BEGIN { printf "%.3f", ms / 1000 }')"
+            fi
+            # Troca ao vivo, sem reiniciar o daemon (no 0.8 não há mais
+            # preload/unload: o "wallpaper" carrega sozinho).
+            hyprctl hyprpaper wallpaper ",$img" >/dev/null 2>&1
+            # A camada do --cover só sai com reveal (senão ficava até o limite de
+            # segurança, onda + 2,5 s).
+            have rice-wallpaper-fade && rice-wallpaper-fade --reveal-when-ready "" >/dev/null 2>&1
+        else
+            (setsid hyprpaper >/dev/null 2>&1 &)
+        fi
     fi
 
     # Paleta do sistema a partir da nova imagem.
@@ -195,7 +198,7 @@ case "$MODE" in
         # área de trabalho ficava preta.
         if [ -f "$POINTER" ] && [ -f "$(cat "$POINTER" 2>/dev/null)" ]; then
             [ -f "$HYPRPAPER_CONF" ] || write_hyprpaper_conf "$(cat "$POINTER")"
-            if have hyprpaper && ! pgrep -x hyprpaper >/dev/null 2>&1; then
+            if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && have hyprpaper && ! pgrep -x hyprpaper >/dev/null 2>&1; then
                 (setsid hyprpaper >/dev/null 2>&1 &)
             fi
             exit 0
