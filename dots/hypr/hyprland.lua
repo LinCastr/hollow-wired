@@ -1021,15 +1021,20 @@ local function toggle_discord_deafen()
     -- tem a letra D e nunca teve o problema. Um Ctrl+D inofensivo antes faz a
     -- troca de backend com a tecla de preparo; a seguinte chega uma vez só.
     local discord_win = "class:^(discord|vesktop)$"
-    hl.dispatch(hl.dsp.send_shortcut({ mods = "CTRL", key = "d", window = discord_win }))
+    -- Dispatch inside oneshot timers so invokeBind has already restored
+    -- CActionState::m_passPressed to -1 (dynamic press+release) and never
+    -- arms m_requestBindRelease on the Lua keybind callback.
+    hl.timer(function()
+        hl.dispatch(hl.dsp.send_shortcut({ mods = "CTRL", key = "d", window = discord_win }))
+    end, { timeout = 1, type = "oneshot" })
     hl.timer(function()
         -- Envia Ctrl + Shift + d (minúsculo) para o Discord / Vesktop
-        hl.dispatch(hl.dsp.send_shortcut({ mods = "CTRL SHIFT", key = "d", window = discord_win }))
+        hl.dispatch(hl.dsp.send_shortcut({ mods = "CTRL + SHIFT", key = "d", window = discord_win }))
         -- Força liberação imediata do 'd' e modificadores para nunca travar a tecla repetindo no chat
         hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "d", state = "up", window = discord_win }))
         hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "Control_L", state = "up", window = discord_win }))
         hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "Shift_L", state = "up", window = discord_win }))
-    end, { timeout = 60, type = "oneshot" })
+    end, { timeout = 65, type = "oneshot" })
 end
 
 local discord_mute_ready = true
@@ -1051,11 +1056,15 @@ local function toggle_discord_mute()
 
     discord_log("mute ENVIADO")
 
-    -- Envia Ctrl + Shift + m (minúsculo) para o Discord / Vesktop
-    hl.dispatch(hl.dsp.send_shortcut({ mods = "CTRL SHIFT", key = "m", window = "class:^(discord|vesktop)$" }))
-    hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "m", state = "up", window = "class:^(discord|vesktop)$" }))
-    hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "Control_L", state = "up", window = "class:^(discord|vesktop)$" }))
-    hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "Shift_L", state = "up", window = "class:^(discord|vesktop)$" }))
+    -- Run outside invokeBind so send_shortcut emits both press and release
+    -- (m_passPressed = -1) without arming m_requestBindRelease on the bind.
+    hl.timer(function()
+        -- Envia Ctrl + Shift + m (minúsculo) para o Discord / Vesktop
+        hl.dispatch(hl.dsp.send_shortcut({ mods = "CTRL + SHIFT", key = "m", window = "class:^(discord|vesktop)$" }))
+        hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "m", state = "up", window = "class:^(discord|vesktop)$" }))
+        hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "Control_L", state = "up", window = "class:^(discord|vesktop)$" }))
+        hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "Shift_L", state = "up", window = "class:^(discord|vesktop)$" }))
+    end, { timeout = 1, type = "oneshot" })
 end
 
 -- Teclas de mute/ensurdecer escolhidas no painel (rice-discord-binds), em
@@ -1073,10 +1082,16 @@ do
         f:close()
     end
 end
--- Hyprland 0.57 passa a casar o Mod2 do Num_Lock ligado: com ele ativo o bind
--- simples não dispara. Registra também a variante com MOD2 (o debounce evita
--- disparo duplo).
-for _, spec in ipairs({ { discordKeys.mute, toggle_discord_mute }, { discordKeys.deafen, toggle_discord_deafen } }) do
+-- Hyprland 0.57.2 Lua:
+-- 1) Route through toggle_discord_deafen/mute (which defer send_shortcut via
+--    hl.timer so m_passPressed resets to -1) to keep the Ctrl+D react-dnd
+--    warmup, debounce, and logging.
+-- 2) With numlock_by_default=true, modmask includes MOD2 (16), so register both
+--    the plain bind and the MOD2+ variant.
+for _, spec in ipairs({
+    { discordKeys.deafen, toggle_discord_deafen },
+    { discordKeys.mute,   toggle_discord_mute },
+}) do
     hl.bind(spec[1], spec[2], { locked = true })
     hl.bind("MOD2 + " .. spec[1], spec[2], { locked = true })
 end

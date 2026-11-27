@@ -100,6 +100,11 @@ QtObject {
     //  - app sem .desktop com o mesmo nome da classe (StartupWMClass resolve).
     function entryForWindow(appId, title) {
         if (!appId) return null;
+        if (root.rpcs3Serial(title)) return null;
+        if (appId === "AppRun" && (/^rpcs3/i.test(title || "") || !title)) {
+            const r = DesktopEntries.byId("rpcs3");
+            if (r) return r;
+        }
         const clean = appId.endsWith(".desktop") ? appId.slice(0, -8) : appId;
         let e = DesktopEntries.byId(clean) || DesktopEntries.byId(appId);
         if (e) return e;
@@ -205,7 +210,67 @@ QtObject {
         }
         return iconSource("applications-games", "");
     }
+
+    // RPCS3: serial do jogo (ex.: BCES00791) e título limpo
+    function rpcs3Serial(title) {
+        if (!title) return "";
+        const m = String(title).match(/\[([A-Z]{4}\d{5})\]/);
+        return m ? m[1] : "";
+    }
+    function rpcs3GameTitle(title) {
+        if (!title) return "";
+        const str = String(title);
+        const parts = str.split("|");
+        let name = parts[parts.length - 1].trim();
+        name = name.replace(/\s*\[[A-Z0-9_\-]+\]\s*$/, "").trim();
+        return name || str;
+    }
+    // Ícones de jogos do RPCS3 por serial
+    property var rpcs3Icons: ({})
+    property var _rpcs3Asked: ({})
+    property var _rpcs3Queue: []
+    property Process rpcs3IconProc: Process {
+        property string serial: ""
+        command: ["rice-rpcs3-icon", serial]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const path = text.trim();
+                const m = Object.assign({}, root.rpcs3Icons);
+                m[root.rpcs3IconProc.serial] = path ? ("file://" + path) : "";
+                root.rpcs3Icons = m;
+            }
+        }
+        onExited: {
+            if (root._rpcs3Queue.length > 0) {
+                serial = root._rpcs3Queue.shift();
+                running = true;
+            }
+        }
+    }
+    function _rpcs3GameIcon(serial) {
+        if (!serial) return iconSource("rpcs3", "rpcs3");
+        if (root.rpcs3Icons[serial] !== undefined) {
+            return root.rpcs3Icons[serial] || iconSource("rpcs3", "rpcs3");
+        }
+        if (!root._rpcs3Asked[serial]) {
+            root._rpcs3Asked[serial] = true;
+            if (!root.rpcs3IconProc.running) {
+                root.rpcs3IconProc.serial = serial;
+                root.rpcs3IconProc.running = true;
+            } else {
+                root._rpcs3Queue.push(serial);
+            }
+        }
+        return iconSource("rpcs3", "rpcs3");
+    }
+
     function iconForWindow(appId, title) {
+        const ps3Serial = root.rpcs3Serial(title);
+        if (ps3Serial) return root._rpcs3GameIcon(ps3Serial);
+        if (appId === "AppRun" && (/^rpcs3/i.test(title || "") || !title)) {
+            const r = DesktopEntries.byId("rpcs3");
+            if (r && r.icon) return iconSource(r.icon, "rpcs3");
+        }
         if (/^minecraft\*?\s+[\d.]+/i.test(appId || "")) return root._instanceIcon(appId) || root._minecraftIcon();
         const e = entryForWindow(appId, title);
         if (e) return iconSource(e.icon, appId);
@@ -221,6 +286,9 @@ QtObject {
     // Nome para mostrar: o do atalho; sem atalho (jogo do Steam sem .desktop,
     // app solto), o título da janela — antes aparecia "steam_app_3069810".
     function nameForWindow(appId, title, entry) {
+        const serial = root.rpcs3Serial(title);
+        if (serial) return root.rpcs3GameTitle(title);
+        if (appId === "AppRun" && (/^rpcs3/i.test(title || "") || !title)) return "RPCS3";
         const e = entry !== undefined ? entry : root.entryForWindow(appId, title);
         if (e && e.name) return e.name;
         if (title) return title;

@@ -295,8 +295,8 @@ PanelWindow {
         if (s.kind === "new") return Theme.t("overview.new", "Nova área de trabalho");
         return Theme.t("overview.workspace", "Área de trabalho") + " " + s.name;
     }
-    function iconFor(cls) {
-        return DockConfig.iconForWindow(cls);
+    function iconFor(cls, title) {
+        return DockConfig.iconForWindow(cls, title || "");
     }
 
     // ================= fundo =================
@@ -496,7 +496,7 @@ PanelWindow {
                                     anchors.centerIn: parent
                                     visible: !shot.hasContent
                                     implicitSize: Math.min(parent.width, parent.height) * 0.4
-                                    source: ov.iconFor(mini.modelData.cls)
+                                    source: ov.iconFor(mini.modelData.cls, mini.modelData.title)
                                 }
                             }
                             // selo do app no canto
@@ -506,7 +506,7 @@ PanelWindow {
                                 anchors.margins: 6
                                 visible: parent.width > 70
                                 implicitSize: 20
-                                source: ov.iconFor(mini.modelData.cls)
+                                source: ov.iconFor(mini.modelData.cls, mini.modelData.title)
                             }
 
                             MouseArea {
@@ -661,13 +661,13 @@ PanelWindow {
                             IconImage {
                                 anchors.verticalCenter: parent.verticalCenter
                                 implicitSize: 28
-                                source: ov.iconFor(chip.modelData.cls)
+                                source: ov.iconFor(chip.modelData.cls, chip.modelData.title)
                             }
                             Column {
                                 anchors.verticalCenter: parent.verticalCenter
                                 Text {
                                     width: Math.min(implicitWidth, 150)
-                                    text: chip.modelData.title
+                                    text: DockConfig.nameForWindow(chip.modelData.cls, chip.modelData.title)
                                     elide: Text.ElideRight
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 12
@@ -750,7 +750,7 @@ PanelWindow {
         IconImage {
             anchors.centerIn: parent
             implicitSize: 36
-            source: ov.dragWin ? ov.iconFor(ov.dragWin.cls) : ""
+            source: ov.dragWin ? ov.iconFor(ov.dragWin.cls, ov.dragWin.title) : ""
         }
     }
 

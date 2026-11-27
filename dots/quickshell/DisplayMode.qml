@@ -21,7 +21,7 @@ PanelWindow {
     property var mons: []
 
     readonly property var modes: [
-        { id: "internal", title: Theme.t("dm.internal", "Só a tela do notebook"), a: true, b: false, same: false },
+        { id: "internal", title: Theme.t("dm.internal", "Só a primeira tela"), a: true, b: false, same: false },
         { id: "mirror", title: Theme.t("dm.mirror", "Duplicar"), a: true, b: true, same: true },
         { id: "extend", title: Theme.t("dm.extend", "Estender"), a: true, b: true, same: false },
         { id: "external", title: Theme.t("dm.external", "Só a segunda tela"), a: false, b: true, same: false }
@@ -50,6 +50,8 @@ PanelWindow {
         dm.highlight = i;
         if (id === dm.mode) { dm.open = false; return; }
         dm.previous = dm.mode;
+        dm.chosenId = id;
+        dm.moveTries = 0;
         const s = dm.keepScreenFor(id);
         if (s) dm.targetScreen = s;
         setProc.command = ["rice-display-mode", "set", id];
@@ -66,6 +68,16 @@ PanelWindow {
                     dm.mode = d.mode || "extend";
                     dm.pending = d.pending || 0;
                     dm.mons = d.monitors || [];
+                    // Depois de um reload (troca de telas) a confirmação ainda
+                    // pendente reabre na tela que ficou acesa.
+                    if (dm.reopenCheck) {
+                        dm.reopenCheck = false;
+                        if (dm.pending > 0) {
+                            dm.open = true;
+                            const s = dm.keepScreenFor(dm.mode);
+                            if (s) dm.targetScreen = s;
+                        }
+                    }
                     if (dm.pending === 0 && !dm.firstLoad) return;
                     if (dm.firstLoad) { dm.highlight = dm.indexOf(dm.mode); dm.firstLoad = false; }
                 } catch (e) {}
@@ -73,9 +85,27 @@ PanelWindow {
         }
     }
     property bool firstLoad: true
+    property bool reopenCheck: true
+    Component.onCompleted: getProc.running = true
     Process {
         id: setProc
-        onExited: { dm.pending = 15; getProc.running = true; }
+        onExited: { dm.pending = 15; getProc.running = true; moveTimer.restart(); }
+    }
+    // A tela que vai ficar acesa pode ainda estar apagada quando se escolhe o
+    // modo (ex.: de "só a segunda tela" para "só o notebook"), então ela não
+    // existe em Quickshell.screens no `choose`. Depois do `set`, procura de
+    // novo até a tela aparecer e leva a janela de confirmação para ela.
+    property string chosenId: ""
+    property int moveTries: 0
+    Timer {
+        id: moveTimer
+        interval: 400
+        repeat: true
+        onTriggered: {
+            const s = dm.keepScreenFor(dm.chosenId);
+            if (s) { dm.targetScreen = s; stop(); return; }
+            if (++dm.moveTries >= 10) stop();
+        }
     }
     // Enquanto há confirmação pendente, acompanha a contagem.
     Timer {

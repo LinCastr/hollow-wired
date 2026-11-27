@@ -203,7 +203,7 @@ PanelWindow {
                                 anchors.centerIn: parent
                                 visible: !shot.hasContent
                                 implicitSize: 56
-                                source: tile.entry ? DockConfig.iconSource(tile.entry.icon, tile.appId) : DockConfig.iconForWindow(tile.appId)
+                                source: (tile.entry && !DockConfig.rpcs3Serial(tile.modelData.title)) ? DockConfig.iconSource(tile.entry.icon, tile.appId) : DockConfig.iconForWindow(tile.appId, tile.modelData.title)
                             }
                             // workspace
                             Rectangle {
@@ -230,11 +230,11 @@ PanelWindow {
                             spacing: 6
                             IconImage {
                                 implicitSize: 18
-                                source: tile.entry ? DockConfig.iconSource(tile.entry.icon, tile.appId) : DockConfig.iconForWindow(tile.appId)
+                                source: (tile.entry && !DockConfig.rpcs3Serial(tile.modelData.title)) ? DockConfig.iconSource(tile.entry.icon, tile.appId) : DockConfig.iconForWindow(tile.appId, tile.modelData.title)
                             }
                             Text {
                                 Layout.fillWidth: true
-                                text: tile.modelData.title
+                                text: DockConfig.nameForWindow(tile.appId, tile.modelData.title, tile.entry)
                                 elide: Text.ElideRight
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 12

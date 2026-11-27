@@ -46,7 +46,7 @@ def main():
     # Com workspaces por tela, cada monitor tem a sua faixa de 10 (1–10,
     # 11–20...). Só olha a faixa da tela atual, senão o Super+D pulava de tela.
     band = ((current_ws - 1) // 10) * 10 if current_ws > 0 else 0
-    ws_map = {w["id"]: w.get("windows", 0) for w in workspaces if band < w["id"] <= band + 10}
+    ws_map = {w["id"]: w.get("windows", 0) for w in workspaces if band < w.get("id", 0) <= band + 10}
 
     # Leitura do estado anterior
     last_state = {}

@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""rice-rpcs3-icon <serial> — localiza o ícone (ICON0.PNG) de um jogo do RPCS3.
+
+Procura no cache do emulador (~/.config/rpcs3/dev_hdd0/game/<SERIAL>/ICON0.PNG,
+saves e troféus). Se encontrar, imprime o caminho absoluto; se não, não imprime
+nada e quem chamou pode usar o ícone padrão do RPCS3.
+"""
+import glob
+import os
+import re
+import sys
+
+EXTS = (".png", ".PNG")
+
+
+def find_icon(serial):
+    serial = serial.strip().upper()
+    if not re.fullmatch(r"[A-Z0-9_\-]+", serial):
+        return None
+
+    home = os.path.expanduser("~")
+    roots = [
+        os.path.join(home, ".config/rpcs3"),
+        os.path.join(home, ".var/app/net.rpcs3.RPCS3/config/rpcs3"),
+        os.path.join(home, ".local/share/rpcs3"),
+    ]
+
+    for root in roots:
+        if not os.path.isdir(root):
+            continue
+
+        # 1. Instalação / cache do jogo
+        game_dir = os.path.join(root, "dev_hdd0", "game", serial)
+        if os.path.isdir(game_dir):
+            for ext in EXTS:
+                p = os.path.join(game_dir, f"ICON0{ext}")
+                if os.path.isfile(p):
+                    return p
+
+        # 2. Pasta com prefixo/sufixo no diretório game
+        matches = glob.glob(os.path.join(root, "dev_hdd0", "game", f"*{serial}*", "ICON0.PNG"))
+        if matches and os.path.isfile(matches[0]):
+            return matches[0]
+
+        # 3. Saves do jogo (sempre contêm cópia de ICON0.PNG)
+        saves = glob.glob(os.path.join(root, "dev_hdd0", "home", "*", "savedata", f"{serial}*", "ICON0.PNG"))
+        if saves and os.path.isfile(saves[0]):
+            return saves[0]
+
+        # 4. Troféus
+        trophies = glob.glob(os.path.join(root, "dev_hdd0", "home", "*", "trophy", f"*{serial}*", "ICON0.PNG"))
+        if trophies and os.path.isfile(trophies[0]):
+            return trophies[0]
+
+    return None
+
+
+def main():
+    if len(sys.argv) < 2:
+        return 1
+    icon = find_icon(sys.argv[1])
+    if icon:
+        print(icon)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
