@@ -48,11 +48,12 @@ PROFILES = {
                "anim_windows": "off", "anim_workspaces": "off",
                "shell_anim": "off", "overview_live": False,
                "audio_viz": False, "wallpaper_frozen": True},
-    # Integradas fracas / bateria: nada de desfoque, animações curtas.
+    # Integradas fracas / CPUs antigas (i5 2ª gen + RX 550) / bateria:
+    # nada de desfoque, animações curtas e sem visualizador de áudio (cava).
     "leve": {"blur": False, "blur_quality": "leve", "shadows": False,
              "anim_windows": "rapido", "anim_workspaces": "rapido",
              "shell_anim": "rapido", "overview_live": False,
-             "audio_viz": True, "wallpaper_frozen": False},
+             "audio_viz": False, "wallpaper_frozen": False},
     # O visual padrão do rice.
     "medio": {"blur": True, "blur_quality": "padrao", "shadows": False,
               "anim_windows": "completo", "anim_workspaces": "completo",

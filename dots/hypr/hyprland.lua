@@ -328,24 +328,37 @@ elseif hasNvidia and not hasIgpu then
 end
 -- Sistemas puramente AMD ou Intel usam drivers Mesa nativos sem flags extras.
 
--- Cursor: Lê dinamicamente o tema do usuário (kcminputrc) ou mantém fallback limpo
-local cursor_theme = "default"
-local kcminput = io.open(home .. "/.config/kcminputrc", "r")
-if kcminput then
-    for line in kcminput:lines() do
-        local match = line:match("^cursorTheme=(.+)")
-        if match and match ~= "" then
-            cursor_theme = match:gsub("%s+$", "")
-            break
+-- Cursor: prioriza user-prefs.json (rice-cursor), depois kcminputrc, depois Bibata-Modern-Ice se instalado
+local cursor_theme = prefStr("cursor_theme", "")
+local cursor_size = tostring(math.floor(prefNum("cursor_size", 24)))
+if cursor_theme == "" then
+    local kcminput = io.open(home .. "/.config/kcminputrc", "r")
+    if kcminput then
+        for line in kcminput:lines() do
+            local match = line:match("^cursorTheme=(.+)")
+            if match and match ~= "" then
+                cursor_theme = match:gsub("%s+$", "")
+                break
+            end
         end
+        kcminput:close()
     end
-    kcminput:close()
+end
+if cursor_theme == "" then
+    local bibata = io.open("/usr/share/icons/Bibata-Modern-Ice/index.theme", "r")
+        or io.open(home .. "/.icons/Bibata-Modern-Ice/index.theme", "r")
+    if bibata then
+        bibata:close()
+        cursor_theme = "Bibata-Modern-Ice"
+    else
+        cursor_theme = "default"
+    end
 end
 
 hl.env("XCURSOR_THEME", cursor_theme)
-hl.env("XCURSOR_SIZE", "24")
+hl.env("XCURSOR_SIZE", cursor_size)
 hl.env("HYPRCURSOR_THEME", cursor_theme)
-hl.env("HYPRCURSOR_SIZE", "24")
+hl.env("HYPRCURSOR_SIZE", cursor_size)
 
 
 -- Apps padrão de sessão (nunca em shell rc, apenas aqui)
@@ -422,6 +435,8 @@ hl.on("hyprland.start", function()
 
     -- Aplica preferências de aparência salvas pelo Hub do Quickshell
     hl.exec_cmd(home .. "/.local/bin/rice-hypr-prefs apply")
+    -- Garante tema e tamanho de cursor aplicados ao vivo na sessão
+    hl.exec_cmd(home .. "/.local/bin/rice-cursor apply")
 
     -- Equalizador (rice-eq): sobe o filtro do PipeWire se ficou ligado.
     hl.exec_cmd(home .. "/.local/bin/rice-eq restore")

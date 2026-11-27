@@ -191,8 +191,8 @@ PanelWindow {
     // ================= cartão =================
     Rectangle {
         id: card
-        width: 980
-        height: 600
+        width: Math.min(980, parent.width - 40)
+        height: Math.min(600, parent.height - 64)
         anchors.centerIn: parent
         radius: 24
         color: Theme.surface

@@ -83,8 +83,8 @@ PanelWindow {
     Rectangle {
         id: card
         anchors.centerIn: parent
-        width: 820
-        height: 540
+        width: Math.min(820, parent.width - 40)
+        height: Math.min(540, parent.height - 64)
         radius: Theme.radius
         color: Theme.surface
         border.color: Theme.withAlpha(Theme.outline, 0.35)

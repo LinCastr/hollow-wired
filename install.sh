@@ -515,16 +515,23 @@ case ":$PATH:" in
     *) export PATH="$HOME/.local/bin:$PATH" ;;
 esac
 
-# Processador com 2 threads ou menos (Celeron/Pentium antigos): a instalação nova
-# já nasce no perfil de desempenho "mínimo" (sem desfoque, sombras e animações,
-# sem visualizador de áudio e com o papel de parede animado congelado). O
-# perfil pode ser trocado em Configurações → Efeitos & janelas. Quem reinstala
-# mantém o que já tinha escolhido.
-if [ -z "$had_prefs" ] && [ "$(nproc 2>/dev/null || echo 4)" -le 2 ]; then
-    # `get` cria o user-prefs.json com os valores padrão; o perfil só sobrescreve os dele.
-    PATH="$HOME/.local/bin:$PATH" rice-hypr-prefs get >/dev/null 2>&1 || true
-    if PATH="$HOME/.local/bin:$PATH" rice-perf-profile set minimo >/dev/null 2>&1; then
-        info_msg "Processador de $(nproc) threads: perfil de desempenho ${WHITE}Mínimo${NC} ativado (muda em Configurações → Efeitos & janelas)."
+# Perfil inicial automático em instalações novas (quem reinstala mantém o que escolheu):
+# - <= 2 threads (Celeron/Pentium antigos): perfil "mínimo"
+# - <= 4 threads com CPU antiga (ex.: Intel Core 2ª–5ª gen, sem AVX2) ou Atom/Celeron: perfil "leve"
+if [ -z "$had_prefs" ]; then
+    CPU_THREADS="$(nproc 2>/dev/null || echo 4)"
+    AUTO_PROFILE=""
+    if [ "$CPU_THREADS" -le 2 ]; then
+        AUTO_PROFILE="minimo"
+    elif [ "$CPU_THREADS" -le 4 ] && { ! grep -q " avx2 " /proc/cpuinfo 2>/dev/null || echo "$CPU_MODEL" | grep -Eiq "i[357]-[2345][0-9]{3}|celeron|pentium|athlon|fx-"; }; then
+        AUTO_PROFILE="leve"
+    fi
+    if [ -n "$AUTO_PROFILE" ]; then
+        # `get` cria o user-prefs.json com os valores padrão; o perfil só sobrescreve os dele.
+        PATH="$HOME/.local/bin:$PATH" rice-hypr-prefs get >/dev/null 2>&1 || true
+        if PATH="$HOME/.local/bin:$PATH" rice-perf-profile set "$AUTO_PROFILE" >/dev/null 2>&1; then
+            info_msg "Hardware detectado (${CPU_THREADS} threads): perfil de desempenho ${WHITE}${AUTO_PROFILE}${NC} ativado (muda em Configurações → Janelas & Efeitos)."
+        fi
     fi
 fi
 

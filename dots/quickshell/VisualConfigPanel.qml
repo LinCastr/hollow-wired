@@ -1440,7 +1440,11 @@ PanelWindow {
         // Senha recusada: relê e a chave volta para o estado real.
         onExited: powersaveGetProc.running = true
     }
-    onCurrentTabChanged: if (currentTab === 11) { powersaveGetProc.running = true; remoteGetProc.running = true; }
+    onCurrentTabChanged: {
+        if (currentTab === 11) { powersaveGetProc.running = true; remoteGetProc.running = true; }
+        else if (currentTab === 5) { loadCursorProc.running = true; }
+        else if (currentTab === 8) { loadDolphinThemeProc.running = true; }
+    }
 
     // Acesso remoto (rice-remote: Sunshine + Moonlight pelo IP da VPN).
     property var remote: null
@@ -2229,8 +2233,9 @@ PanelWindow {
         // em telas maiores desperdiçava espaço. Mantém um piso pra não quebrar
         // o layout em telas pequenas.
         // Um pouco menor que antes (0,92 → 0,84): ocupava a tela quase toda.
-        width: Math.max(1060, Math.min(1480, win.width * 0.84))
-        height: Math.max(640, Math.min(920, win.height * 0.86))
+        // Responsivo para telas compactas (ex.: 1366x768) sem cortar barra nem dock
+        width: Math.min(1480, Math.min(win.width - 28, Math.max(960, win.width * 0.88)))
+        height: Math.min(920, Math.min(win.height - 56, Math.max(580, win.height * 0.88)))
         anchors.centerIn: parent
         radius: 20
         color: win.cardBg
@@ -4825,6 +4830,69 @@ PanelWindow {
                                     }
                                 }
 
+                                // Cursor do mouse (rice-cursor): tema + tamanho com aplicação ao vivo
+                                GroupLabel { text: Theme.t("cursor.group", "Cursor do mouse") }
+                                OptionGroup {
+                                    OptionRow {
+                                        title: Theme.t("cursor.size_title", "Tamanho do cursor")
+                                        subtitle: Theme.t("cursor.size_sub", "Aplica na hora no Hyprland e nos apps KDE/GTK.")
+                                        Segmented {
+                                            options: [16, 20, 24, 28, 32, 36, 48].map(sz => ({ value: sz, label: String(sz) }))
+                                            current: win.cursorSize
+                                            onPicked: v => win.applyCursor(win.cursorTheme, v)
+                                        }
+                                    }
+                                    RowDivider {}
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.margins: 12
+                                        spacing: 8
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 2
+                                                Text {
+                                                    Layout.alignment: Qt.AlignLeft
+                                                    text: Theme.t("cursor.theme_title", "Tema do cursor")
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: 13
+                                                    font.weight: Font.Medium
+                                                    color: Theme.textColor
+                                                }
+                                                Text {
+                                                    Layout.alignment: Qt.AlignLeft
+                                                    text: Theme.t("cursor.theme_sub", "Temas instalados em ~/.icons e /usr/share/icons. O padrão do rice é Bibata-Modern-Ice.")
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: 11
+                                                    color: Theme.subtext
+                                                    wrapMode: Text.WordWrap
+                                                    Layout.fillWidth: true
+                                                }
+                                            }
+                                            ActionBtn {
+                                                visible: win.cursorHasBibata && win.cursorTheme !== "Bibata-Modern-Ice"
+                                                text: Theme.t("cursor.use_bibata", "Usar Bibata-Modern-Ice")
+                                                onClicked: win.applyCursor("Bibata-Modern-Ice", win.cursorSize)
+                                            }
+                                        }
+                                        Flow {
+                                            Layout.fillWidth: true
+                                            spacing: 6
+                                            Repeater {
+                                                model: win.cursorThemes
+                                                delegate: UiButton {
+                                                    id: curBtn
+                                                    required property string modelData
+                                                    text: curBtn.modelData
+                                                    active: win.cursorTheme === curBtn.modelData
+                                                    onClicked: win.applyCursor(curBtn.modelData, win.cursorSize)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
                             }
                         }
 
@@ -5622,6 +5690,27 @@ PanelWindow {
                                         onToggled: v => {
                                             win.appColorsEnabled = v;
                                             Quickshell.execDetached(["rice-app-colors", v ? "on" : "off"]);
+                                            loadDolphinThemeProc.running = true;
+                                        }
+                                    }
+                                    RowDivider {}
+                                    OptionRow {
+                                        title: Theme.t("theme.dolphin_title", "Tema do Dolphin (KDE)")
+                                        subtitle: win.dolphinThemeApplied
+                                            ? Theme.t("theme.dolphin_sub_on", "Aplicado: esquema HollowWired, ícones Papirus-Dark e contraste do rice.")
+                                            : Theme.t("theme.dolphin_sub_off", "Aplica no Dolphin e apps KDE a paleta HollowWired, ícones Papirus-Dark, fonte e contraste do rice.")
+                                        Row {
+                                            spacing: 6
+                                            ActionBtn {
+                                                text: win.dolphinThemeApplied
+                                                    ? Theme.t("theme.dolphin_reapply", "Reaplicar no Dolphin")
+                                                    : Theme.t("theme.dolphin_apply", "Aplicar tema do Dolphin")
+                                                accent: !win.dolphinThemeApplied
+                                                onClicked: {
+                                                    applyDolphinThemeProc.command = ["rice-app-colors", "apply-dolphin"];
+                                                    applyDolphinThemeProc.running = true;
+                                                }
+                                            }
                                         }
                                     }
                                     RowDivider { visible: win.themeMode === "auto" }
@@ -6368,6 +6457,33 @@ PanelWindow {
                                                     win.perf = { profile: pcard.modelData.k, values: win.perf.values, profiles: win.perf.profiles };
                                                     win.perfRun(["set", pcard.modelData.k]);
                                                 }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Direção das áreas de trabalho (rice-workspace-layout)
+                                GroupLabel { text: Theme.t("ws.group", "Áreas de trabalho") }
+                                OptionGroup {
+                                    OptionRow {
+                                        title: Theme.t("ws.dir_title", "Direção das áreas de trabalho")
+                                        subtitle: win.wsVertical
+                                            ? Theme.t("ws.dir_sub_vert", "Vertical: Super + ↑ / ↓ troca de área e Super + ← / → troca o foco.")
+                                            : Theme.t("ws.dir_sub_horiz", "Horizontal: Super + ← / → troca de área e Super + ↑ / ↓ troca o foco.")
+                                        Segmented {
+                                            options: [
+                                                { value: "horizontal", label: Theme.t("ws.horizontal", "Horizontal") },
+                                                { value: "vertical", label: Theme.t("ws.vertical", "Vertical") }
+                                            ]
+                                            current: win.wsVertical ? "vertical" : "horizontal"
+                                            onPicked: v => {
+                                                const vert = v === "vertical";
+                                                if (vert === win.wsVertical) return;
+                                                win.wsVertical = vert;
+                                                Quickshell.execDetached(["rice-workspace-layout", v]);
+                                                win.showToast(vert
+                                                    ? Theme.t("ws.toast_vert", "Áreas de trabalho na vertical (Super + ↑ / ↓)")
+                                                    : Theme.t("ws.toast_horiz", "Áreas de trabalho na horizontal (Super + ← / →)"));
                                             }
                                         }
                                     }
@@ -11952,6 +12068,69 @@ PanelWindow {
         win.showToast(mode === "windows"
             ? Theme.t("mode.toast_windows", "Estilo Windows ativado")
             : Theme.t("mode.toast_hyprland", "Estilo Hyprland ativado"));
+    }
+
+    // Cursor do mouse (rice-cursor)
+    property string cursorTheme: "Bibata-Modern-Ice"
+    property int cursorSize: 24
+    property var cursorThemes: []
+    property bool cursorHasBibata: false
+    Process {
+        id: loadCursorProc
+        command: ["rice-cursor", "get"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse(text);
+                    if (d.theme) win.cursorTheme = d.theme;
+                    if (d.size) win.cursorSize = parseInt(d.size) || 24;
+                    if (Array.isArray(d.themes)) win.cursorThemes = d.themes;
+                    win.cursorHasBibata = d.hasBibata === true;
+                } catch (e) {}
+            }
+        }
+    }
+    Process {
+        id: setCursorProc
+        onExited: (code, status) => loadCursorProc.running = true
+    }
+    function applyCursor(theme, size) {
+        const t = String(theme || win.cursorTheme || "default");
+        const sz = parseInt(size) || win.cursorSize || 24;
+        win.cursorTheme = t;
+        win.cursorSize = sz;
+        setCursorProc.command = ["rice-cursor", "set", t, String(sz)];
+        setCursorProc.running = true;
+        win.showToast(Theme.t("cursor.toast_applied", "Cursor aplicado: ") + t + " (" + sz + "px)");
+    }
+
+    // Tema do Dolphin / apps KDE (rice-app-colors apply-dolphin)
+    property bool dolphinThemeApplied: false
+    Process {
+        id: loadDolphinThemeProc
+        command: ["rice-app-colors", "dolphin-status"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse(text);
+                    win.dolphinThemeApplied = d.applied === true;
+                    win.appColorsEnabled = d.enabled !== false;
+                } catch (e) {}
+            }
+        }
+    }
+    Process {
+        id: applyDolphinThemeProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse(text);
+                    win.dolphinThemeApplied = d.applied === true;
+                    win.appColorsEnabled = d.enabled !== false;
+                } catch (e) {}
+                win.showToast(Theme.t("theme.dolphin_toast", "Tema do Dolphin aplicado (reabra o Dolphin se já estiver aberto)"));
+            }
+        }
     }
 
     function startBindCapture(command, name) {

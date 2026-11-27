@@ -494,8 +494,8 @@ PanelWindow {
         readonly property bool onRight: ShellLayout.barEnabled && ShellLayout.barPosition === "right"
         readonly property bool side: onLeft || onRight
 
-        width: cc.page !== "" ? 500 : 380
-        height: cc.page !== "" ? Math.min(560, cc.height - 20) : Math.min(col.implicitHeight + 28, cc.height - 20)
+        width: cc.page !== "" ? Math.min(500, cc.width - 28) : Math.min(380, cc.width - 28)
+        height: cc.page !== "" ? Math.min(560, cc.height - Theme.waybarHeight - 28) : Math.min(col.implicitHeight + 28, cc.height - Theme.waybarHeight - 28)
         Behavior on width { NumberAnimation { duration: Theme.ms(220); easing.type: Easing.OutCubic } }
         Behavior on height { NumberAnimation { duration: Theme.ms(220); easing.type: Easing.OutCubic } }
         x: onLeft ? stripW + 8 : cc.width - width - (onRight ? stripW : Theme.frameThickness) - 8

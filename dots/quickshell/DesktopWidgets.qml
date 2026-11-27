@@ -411,8 +411,8 @@ PanelWindow {
                 readonly property real sScale: modelData.scale || 1.0
                 readonly property bool isSelected: dwWindow.editMode && dwWindow.selectedWidgetId === modelData.id
 
-                x: Math.max(dwWindow.insetL + 10, Math.min(modelData.x || 100, dwWindow.width - dwWindow.insetR - width - 10))
-                y: Math.min(modelData.y || 100, dwWindow.height - dwWindow.insetB - height - 10)
+                x: Math.max(dwWindow.insetL + 10, Math.min(modelData.x || 100, Math.max(dwWindow.insetL + 10, dwWindow.width - dwWindow.insetR - width - 10)))
+                y: Math.max(Theme.waybarHeight + 8, Math.min(modelData.y || 100, Math.max(Theme.waybarHeight + 8, dwWindow.height - dwWindow.insetB - height - 10)))
                 // Entrada escalonada: cada widget surge um instante depois do
                 // anterior, subindo e crescendo levemente.
                 opacity: 0

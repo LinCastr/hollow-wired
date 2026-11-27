@@ -78,8 +78,12 @@ QtObject {
         }
         root._netPrev = { t: now, rx: rx, tx: tx };
     }
+    // Nos perfis Leve/Mínimo (Theme.shellAnim !== "completo"), desacelera o
+    // polling para reduzir acordadas de CPU em processadores mais antigos.
+    readonly property real pollScale: Theme.shellAnim === "off" ? 2.5 : (Theme.shellAnim === "rapido" ? 1.75 : 1.0)
+
     property Timer netTimer: Timer {
-        interval: 2000
+        interval: Math.round(2000 * root.pollScale)
         running: root.active
         repeat: true
         triggeredOnStart: true
@@ -128,7 +132,7 @@ QtObject {
         }
     }
     property Timer cpuTimer: Timer {
-        interval: 2500
+        interval: Math.round(2500 * root.pollScale)
         running: root.active
         repeat: true
         triggeredOnStart: true
@@ -160,7 +164,7 @@ QtObject {
         printErrors: false
     }
     property Timer gpuTimer: Timer {
-        interval: 3000
+        interval: Math.round(3000 * root.pollScale)
         running: root.active && root.nvStatusPath !== ""
         repeat: true
         triggeredOnStart: true
@@ -238,7 +242,7 @@ QtObject {
         if (diskBytes > 0) root.zramTotalGiB = diskBytes / root.gib;
     }
     property Timer ramTimer: Timer {
-        interval: 4000
+        interval: Math.round(4000 * root.pollScale)
         running: root.active
         repeat: true
         triggeredOnStart: true

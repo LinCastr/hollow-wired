@@ -201,11 +201,47 @@ def write_ini(ini, path):
 
 
 def notify_kde():
-    # Mesmo sinal que o Plasma manda: apps KDE abertos relêem a paleta.
+    # Mesmo sinal que o Plasma manda: apps KDE abertos relêem a paleta e os ícones.
     if shutil.which("dbus-send"):
-        subprocess.run(["dbus-send", "--session", "--type=signal", "/KGlobalSettings",
-                        "org.kde.KGlobalSettings.notifyChange", "int32:0", "int32:0"],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # 0 = PaletteChanged, 4 = IconChanged
+        for change in ("0", "4"):
+            subprocess.run(["dbus-send", "--session", "--type=signal", "/KGlobalSettings",
+                            "org.kde.KGlobalSettings.notifyChange", "int32:" + change, "int32:0"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def apply_dolphin_theme():
+    """Aplica o visual completo do Dolphin do rice (paleta HollowWired + ícones Papirus-Dark + contraste/fonte KDE)."""
+    set_enabled(True)
+    rc = apply()
+    kg = read_ini(KDEGLOBALS)
+    if not kg.has_section("General"):
+        kg.add_section("General")
+    kg.set("General", "ColorScheme", "HollowWired")
+    kg.set("General", "font", "Noto Sans,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1")
+    if os.path.isdir("/usr/share/icons/Papirus-Dark"):
+        if not kg.has_section("Icons"):
+            kg.add_section("Icons")
+        kg.set("Icons", "Theme", "Papirus-Dark")
+    if not kg.has_section("KDE"):
+        kg.add_section("KDE")
+    kg.set("KDE", "contrast", "4")
+    kg.set("KDE", "frameContrast", "0.2")
+    write_ini(kg, KDEGLOBALS)
+    notify_kde()
+    return rc
+
+
+def dolphin_status():
+    kg = read_ini(KDEGLOBALS)
+    scheme = kg.get("General", "ColorScheme", fallback="")
+    icons = kg.get("Icons", "Theme", fallback="")
+    return {
+        "enabled": enabled(),
+        "scheme": scheme,
+        "icons": icons,
+        "applied": enabled() and scheme == "HollowWired" and (icons == "Papirus-Dark" or not os.path.isdir("/usr/share/icons/Papirus-Dark")),
+    }
 
 
 def apply():
@@ -296,6 +332,13 @@ def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
     if cmd == "apply":
         return apply()
+    if cmd == "apply-dolphin":
+        rc = apply_dolphin_theme()
+        print(json.dumps(dolphin_status(), ensure_ascii=False))
+        return rc
+    if cmd == "dolphin-status":
+        print(json.dumps(dolphin_status(), ensure_ascii=False))
+        return 0
     if cmd == "on":
         set_enabled(True)
         return apply()

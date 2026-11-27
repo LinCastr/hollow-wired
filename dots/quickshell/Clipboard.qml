@@ -461,8 +461,8 @@ PanelWindow {
         anchors.right: card.left
         anchors.rightMargin: 16
         anchors.verticalCenter: card.verticalCenter
-        width: 440
-        height: Math.min(640, peekBody.implicitHeight + 28)
+        width: Math.min(440, Math.max(240, card.x - 24))
+        height: Math.min(parent.height - 64, Math.min(640, peekBody.implicitHeight + 28))
         radius: Theme.radius
         color: Theme.surface
         border.color: Theme.withAlpha(Theme.outline, 0.35)
@@ -521,8 +521,8 @@ PanelWindow {
     Rectangle {
         id: card
         anchors.centerIn: parent
-        width: 660
-        height: 560
+        width: Math.min(660, parent.width - 40)
+        height: Math.min(560, parent.height - 64)
         radius: ShellCustomization.cardRadius + 2
         color: Theme.surface
         border.color: Theme.withAlpha(Theme.primary, 0.55)

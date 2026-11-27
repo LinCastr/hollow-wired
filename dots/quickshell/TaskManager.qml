@@ -393,8 +393,8 @@ Scope {
         visible: ctl.appOpen
         title: Theme.t("taskman.title", "Gerenciador de Tarefas")
         color: Theme.background
-        implicitWidth: 1280
-        implicitHeight: 760
+        implicitWidth: Math.min(1280, Math.max(780, (Theme.primaryScreen ? Theme.primaryScreen.width : 1366) - 80))
+        implicitHeight: Math.min(720, Math.max(500, (Theme.primaryScreen ? Theme.primaryScreen.height : 768) - 96))
         minimumSize: Qt.size(760, 480)
         // Fechar pelo botão do compositor: acompanha o estado.
         onVisibleChanged: if (!visible && ctl.appOpen) ctl.appOpen = false
@@ -432,8 +432,8 @@ Scope {
 
         Rectangle {
             id: dropCard
-            width: Math.min(1180, parent.width * 0.7)
-            height: Math.min(parent.height * 0.68, 700)
+            width: Math.min(1180, Math.max(760, parent.width - 48))
+            height: Math.min(700, Math.min(parent.height * 0.78, parent.height - Theme.waybarHeight - 40))
             x: Math.round((parent.width - width) / 2)
             y: Math.round(Theme.waybarHeight + 10 - (height + Theme.waybarHeight + 10) * (1 - dropWin.slide))
             radius: 18

@@ -66,14 +66,14 @@ PanelWindow {
         width: launcher.width - (launcher.sidebarOpen
             ? Theme.sidebarWidth + Theme.frameThickness + Theme.gap * 2
             : Theme.frameThickness)
-        height: launcher.height - Theme.waybarHeight - (launcher.barPopupOpen ? 420 : 0) - (launcher.dockShown
+        height: Math.max(180, launcher.height - Theme.waybarHeight - (launcher.barPopupOpen ? 420 : 0) - (launcher.dockShown
             ? Theme.dockHeight + Theme.frameThickness + Theme.gap * 2
-            : Theme.frameThickness)
+            : Theme.frameThickness))
     }
 
-    readonly property int panelW: 660
-    readonly property int rowH: 54
-    readonly property int maxRows: 8
+    readonly property int panelW: Math.min(660, Math.max(460, launcher.width - 48))
+    readonly property int rowH: launcher.height <= 800 ? 48 : 54
+    readonly property int maxRows: launcher.height <= 800 ? 6 : 8
     readonly property int searchH: 58
     // Base do painel. Sobe quando a dock aparece: o painel do launcher é
     // desenhado exatamente em cima do lugar da dock (ambos na base, centrados),

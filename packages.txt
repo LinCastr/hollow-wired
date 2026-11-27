@@ -82,6 +82,7 @@ noto-fonts-cjk
 noto-fonts-emoji
 papirus-icon-theme
 breeze-icons
+bibata-cursor-theme-bin   # (AUR) Tema de cursor Bibata-Modern-Ice usado por padrão no rice
 
 # Base do desktop que o rice usa. Num CachyOS/Arch que já teve KDE ou
 # GNOME quase tudo isso já existe; numa instalação mínima, não — e aí
