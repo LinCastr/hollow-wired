@@ -134,6 +134,7 @@ Singleton {
         { title: Theme.t("opt.nightlight", "Luz noturna / filtro de luz azul"), desc: Theme.t("settings.sec_appearance", "Aparência & Estilo"), tabIndex: 9, keywords: "luz noturna nightlight temperatura cor quente olho dormir horario" },
         { title: Theme.t("opt.shell_glass", "Opacidade, escala e estilo do Hub, Dock e Sidebar"), desc: Theme.t("settings.sec_appearance", "Aparência & Estilo"), tabIndex: 18, keywords: "hub sidebar dock transparencia opacidade escala tamanho glass solid glow borderless" },
         { title: Theme.t("opt.notifications", "Posição, tempo e som das notificações"), desc: Theme.t("settings.sec_appearance", "Aparência & Estilo"), tabIndex: 2, keywords: "notificacao notificacoes mako toast alerta banner som dnd nao perturbe" },
+        { title: Theme.t("opt.tips", "Dicas de uso em notificação (ativar ou recomeçar)"), desc: Theme.t("settings.sec_appearance", "Aparência & Estilo"), tabIndex: 2, keywords: "dica dicas tips notificacao atalho aprender tutorial recomecar" },
 
         // Bloqueio & Login
         { title: Theme.t("opt.lock_preview", "Personalizar tela de bloqueio & login (Preview ao vivo)"), desc: Theme.t("settings.sec_lock", "Bloqueio & Login"), tabIndex: 22, keywords: "bloqueio lock login greetd sddm senha relogio arrastar mover customizar miniatura preview fundo" },

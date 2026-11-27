@@ -1442,6 +1442,7 @@ PanelWindow {
     }
     onCurrentTabChanged: {
         if (currentTab === 11) { powersaveGetProc.running = true; remoteGetProc.running = true; }
+        else if (currentTab === 2) { loadTipsProc.running = true; }
         else if (currentTab === 5) { loadCursorProc.running = true; }
         else if (currentTab === 8) { loadDolphinThemeProc.running = true; }
     }
@@ -3706,6 +3707,37 @@ PanelWindow {
                                         onClicked: makoResetProc.running = true
                                     }
                                     Item { Layout.fillWidth: true }
+                                }
+
+                                // Dicas de uso em notificação (rice-tips)
+                                GroupLabel { text: Theme.t("binds.tips_title", "Dicas de uso em notificação") }
+                                OptionGroup {
+                                    OptionToggle {
+                                        title: Theme.t("binds.tips_title", "Dicas de uso em notificação")
+                                        subtitle: win.tipsRemaining > 0
+                                            ? Theme.t("binds.tips_sub", "Ensinam um atalho de vez em quando. Cada dica aparece no máximo 2 vezes.")
+                                            : Theme.t("binds.tips_done", "Todas as dicas já foram mostradas. Recomeçar faz elas voltarem.")
+                                        checked: win.tipsEnabled
+                                        onToggled: nextVal => {
+                                            win.tipsEnabled = nextVal;
+                                            setTipsProc.command = ["rice-tips", nextVal ? "on" : "off"];
+                                            setTipsProc.running = true;
+                                        }
+                                    }
+                                    RowDivider {}
+                                    OptionRow {
+                                        title: Theme.t("binds.tips_reset", "Recomeçar")
+                                        subtitle: Theme.t("binds.tips_reset_toast", "As dicas vão aparecer de novo")
+                                        ActionBtn {
+                                            icon: Theme.icons.restore
+                                            text: Theme.t("binds.tips_reset", "Recomeçar")
+                                            onClicked: {
+                                                setTipsProc.command = ["rice-tips", "reset"];
+                                                setTipsProc.running = true;
+                                                win.showToast(Theme.t("binds.tips_reset_toast", "As dicas vão aparecer de novo"));
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

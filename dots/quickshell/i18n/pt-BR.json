@@ -2304,5 +2304,6 @@
   "ws.toast_horiz": "Áreas de trabalho na horizontal (Super + ← / →)",
   "opt.dolphin_theme": "Tema do Dolphin e apps KDE (HollowWired + Papirus-Dark)",
   "opt.ws_direction": "Áreas de trabalho na horizontal ou vertical (Workspaces)",
-  "opt.cursor_theme": "Tema e tamanho do cursor do mouse (Bibata-Modern-Ice)"
+  "opt.cursor_theme": "Tema e tamanho do cursor do mouse (Bibata-Modern-Ice)",
+  "opt.tips": "Dicas de uso em notificação (ativar ou recomeçar)"
 }
