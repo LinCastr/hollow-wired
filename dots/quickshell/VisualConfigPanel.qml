@@ -316,7 +316,7 @@ PanelWindow {
     // Energia & Bateria
     // Tempos de ociosidade (minutos; 0 = nunca), lidos e gravados pelo rice-idle.
     property var idleValues: ({ dim: 0, screen_off: 0, lock: 0, suspend: 0 })
-    property var powerData: ({ has_battery: true, percent: 100, status: "AC Conectado", health: 100, cycles: 0, profile: "performance" })
+    property var powerData: ({ has_battery: false, percent: 100, status: "AC Conectado", health: 100, cycles: 0, profile: "performance" })
 
     // Autostart
     property var autostartEntries: []
@@ -378,7 +378,7 @@ PanelWindow {
                 { key: "Super + F", action: Theme.t("binds.act_fullscreen", "Alternar Tela Cheia (Fullscreen)") },
                 { key: "Super + Shift + V", action: Theme.t("binds.act_floating", "Alternar Janela Flutuante") },
                 { key: "Super + Shift + P", action: Theme.t("binds.act_pseudo", "Alternar Modo Pseudo-Tiling") },
-                { key: "Super + P", action: Theme.t("binds.act_display_mode", "Como usar as telas (só notebook, duplicar, estender)") },
+                { key: "Super + P", action: Theme.t("binds.act_display_mode", "Como usar as telas (só 1ª tela, duplicar, estender)") },
                 { key: "Super + X", action: Theme.t("binds.act_next_screen", "Levar o mouse para a outra tela") },
                 { key: "Super + J", action: Theme.t("binds.act_split", "Alternar Divisão Horizontal / Vertical") },
                 { key: "Super + Setas", action: Theme.t("binds.act_focus", "Mudar Foco entre Janelas") },
@@ -4113,7 +4113,7 @@ PanelWindow {
                                     visible: win.monitorsData.length > 1
                                     OptionRow {
                                         title: Theme.t("monitor.multi_mode_title", "Como usar as telas")
-                                        subtitle: Theme.t("monitor.multi_mode_sub", "Só o notebook, duplicar, estender ou só a segunda tela. Atalho: Super + P.")
+                                        subtitle: Theme.t("monitor.multi_mode_sub", "Só a primeira tela, duplicar, estender ou só a segunda tela. Atalho: Super + P.")
                                         ActionBtn {
                                             text: Theme.t("monitor.multi_mode_btn", "Escolher")
                                             minWidth: 0
@@ -4383,7 +4383,7 @@ PanelWindow {
                                 OptionGroup {
                                     OptionToggle {
                                         title: Theme.t("audio.boost", "Permitir volume acima de 100%")
-                                        subtitle: Theme.t("audio.boost_sub", "Vai até 150%. Acima de 100% o som é amplificado por software: pode distorcer e, no volume alto, forçar os alto-falantes do notebook.")
+                                        subtitle: Theme.t("audio.boost_sub", "Vai até 150%. Acima de 100% o som é amplificado por software: pode distorcer e, no volume alto, forçar os alto-falantes.")
                                         checked: AudioPrefs.maxVolume > 1
                                         onToggled: nv => {
                                             AudioPrefs.setMax(nv ? 150 : 100);
@@ -5070,11 +5070,13 @@ PanelWindow {
                                 }
 
                                 SectionHeader {
+                                    visible: win.powerData.has_battery === true
                                     title: Theme.t("power.section_battery", "Saúde & Estatísticas da Bateria")
-                                    subtitle: Theme.t("power.section_battery_sub", "Dados de integridade física e ciclos de carga do notebook")
+                                    subtitle: Theme.t("power.section_battery_sub", "Dados de integridade física e ciclos de carga da bateria")
                                 }
 
                                 RowLayout {
+                                    visible: win.powerData.has_battery === true
                                     Layout.fillWidth: true
                                     spacing: 12
 
@@ -5737,7 +5739,7 @@ PanelWindow {
                                                 text: win.dolphinThemeApplied
                                                     ? Theme.t("theme.dolphin_reapply", "Reaplicar no Dolphin")
                                                     : Theme.t("theme.dolphin_apply", "Aplicar tema do Dolphin")
-                                                accent: !win.dolphinThemeApplied
+                                                primary: !win.dolphinThemeApplied
                                                 onClicked: {
                                                     applyDolphinThemeProc.command = ["rice-app-colors", "apply-dolphin"];
                                                     applyDolphinThemeProc.running = true;

@@ -29,7 +29,7 @@
         "separator",
         {
             "type": "host",
-            "key": "󰌢 Laptop"
+            "key": "󰌢 Máquina"
         },
         {
             "type": "kernel",

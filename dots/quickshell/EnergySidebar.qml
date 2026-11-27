@@ -282,13 +282,14 @@ PanelWindow {
     }
     Timer { id: nightRecheck; interval: 400; onTriggered: nightCheck.running = true }
 
-    // GPU: estado de energia da NVIDIA lido do sysfs (NÃO usa nvidia-smi,
-    // que acordaria a placa só pra perguntar) + apps com /dev/nvidia* aberto.
-    property string nvidiaState: ""     // active | suspended
+    // GPU: estado de energia da NVIDIA lido dinamicamente do sysfs (NÃO usa
+    // nvidia-smi, que acordaria a placa só pra perguntar) + apps com /dev/nvidia*.
+    property string nvidiaState: ""     // active | suspended (vazio se não houver NVIDIA)
+    readonly property bool hasNvidia: nvidiaState !== ""
     property var nvidiaApps: []
     Process {
         id: gpuStateProc
-        command: ["cat", "/sys/bus/pci/devices/0000:01:00.0/power/runtime_status"]
+        command: ["sh", "-c", "cat /sys/bus/pci/drivers/nvidia/0000:*/power/runtime_status 2>/dev/null | head -1"]
         stdout: StdioCollector { onStreamFinished: sidebar.nvidiaState = text.trim() }
     }
     Process {
@@ -652,6 +653,7 @@ PanelWindow {
                     onActivated: caffeineToggle.running = true
                 }
                 SideButton {
+                    visible: sidebar.hasNvidia && ShellLayout.sidebarHas("gpu")
                     kind: "gpu"
                     icon: Theme.icons.gpu
                     tint: sidebar.nvidiaState === "active" ? Theme.primary : Theme.textColor

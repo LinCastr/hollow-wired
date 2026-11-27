@@ -366,7 +366,23 @@ hl.env("TERMINAL", "kitty")
 -- micro não vem em toda instalação; sem ele o nano (que vem no base).
 hl.env("EDITOR", io.open("/usr/bin/micro", "r") and "micro" or "nano")
 hl.env("VISUAL", "kate")
-hl.env("BROWSER", "zen-browser")
+-- Navegador padrão: detecta o navegador realmente instalado em vez de fixar Zen
+do
+    local browser = "xdg-open"
+    local candidates = {
+        { "/opt/zen-browser-bin/zen-bin", "zen-browser" },
+        { "/usr/bin/zen-browser",         "zen-browser" },
+        { "/usr/bin/cachy-browser",       "cachy-browser" },
+        { "/usr/bin/firefox",             "firefox" },
+        { "/usr/bin/chromium",            "chromium" },
+        { "/usr/bin/brave",               "brave" },
+    }
+    for _, c in ipairs(candidates) do
+        local f = io.open(c[1], "r")
+        if f then f:close(); browser = c[2]; break end
+    end
+    hl.env("BROWSER", browser)
+end
 
 -- Loaders de mod (BepInEx, MelonLoader) entram por uma DLL "proxy" na pasta do jogo
 -- (winhttp.dll, version.dll). O Proton usa a DLL do Wine no lugar dela, então o mod
