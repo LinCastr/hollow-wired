@@ -7,9 +7,9 @@ import Quickshell.Hyprland
 import Quickshell.Widgets
 import "."
 
-// Seletor visual de destino para mover/trocar a workspace atual entre telas
-// (Super + Alt + X). Cada tela tem sua faixa de 10 workspaces (1–10, 11–20...);
-// escolher um slot ocupado troca as janelas das duas áreas, e o foco acompanha.
+// Seletor visual de destino para mover a janela ativa para outra tela e
+// workspace (Super + Alt + X). Cada tela tem sua faixa de 10 workspaces
+// (1–10, 11–20...); apenas a janela ativa vai para o destino e o foco acompanha.
 PanelWindow {
     id: picker
 
@@ -21,10 +21,13 @@ PanelWindow {
     property string srcMonName: ""
     property int srcMonIdx: 0
     property int srcSlot: 1
+    property string srcWinAddr: ""
+    property string srcWinTitle: ""
+    property string srcWinIcon: ""
     property int selectedMon: 0
     property int selectedSlot: 1
 
-    property int pendingSrcWs: 0
+    property string pendingWinAddr: ""
     property int pendingDstWs: 0
 
     // Só mapeada aberta (e durante a animação de saída), como o Cheatsheet.
@@ -134,10 +137,10 @@ PanelWindow {
 
     function confirm(monIdx, slot) {
         const dstWs = picker.dstWsFor(monIdx, slot);
-        const srcWs = picker.srcWsId;
+        const addr = picker.srcWinAddr;
         picker.open = false;
-        if (dstWs <= 0 || srcWs <= 0 || dstWs === srcWs) return;
-        picker.pendingSrcWs = srcWs;
+        if (!addr || dstWs <= 0 || dstWs === picker.srcWsId) return;
+        picker.pendingWinAddr = addr;
         picker.pendingDstWs = dstWs;
         dispatchTimer.restart();
     }
@@ -148,9 +151,9 @@ PanelWindow {
         id: dispatchTimer
         interval: 35
         onTriggered: {
-            if (picker.pendingSrcWs <= 0 || picker.pendingDstWs <= 0) return;
-            const expr = "rice_swap_workspace(" + picker.pendingSrcWs + ", " + picker.pendingDstWs + ", true)";
-            picker.pendingSrcWs = 0;
+            if (!picker.pendingWinAddr || picker.pendingDstWs <= 0) return;
+            const expr = 'rice_move_window_to_ws(' + picker.pendingDstWs + ', "' + picker.pendingWinAddr + '", true)';
+            picker.pendingWinAddr = "";
             picker.pendingDstWs = 0;
             Quickshell.execDetached(["hyprctl", "eval", expr]);
         }
@@ -171,6 +174,24 @@ PanelWindow {
         const fm = Hyprland.focusedMonitor;
         picker.srcWsId = (fw && fw.id > 0) ? fw.id : 1;
         picker.srcMonName = fm ? fm.name : "";
+
+        // Captura a janela ativa na workspace atual (ou a primeira da workspace).
+        const at = Hyprland.activeToplevel;
+        let win = (at && fw && at.workspace && at.workspace.id === fw.id) ? at : null;
+        if (!win && fw && fw.toplevels && fw.toplevels.values.length > 0) {
+            win = fw.toplevels.values[0];
+        }
+        if (win) {
+            const raw = String(win.address || "");
+            picker.srcWinAddr = raw ? (raw.startsWith("0x") ? raw : "0x" + raw) : "";
+            const appId = (win.wayland && win.wayland.appId) || (win.lastIpcObject && win.lastIpcObject.class) || "";
+            picker.srcWinTitle = win.title || appId || Theme.t("wsmove.window_fallback", "Janela");
+            picker.srcWinIcon = appId ? DockConfig.iconForWindow(appId, win.title) : "";
+        } else {
+            picker.srcWinAddr = "";
+            picker.srcWinTitle = "";
+            picker.srcWinIcon = "";
+        }
 
         const mons = picker.effectiveMonitors;
         let foundIdx = 0;
@@ -272,7 +293,7 @@ PanelWindow {
                 }
 
                 Text {
-                    text: Theme.t("wsmove.title", "Mover área de trabalho")
+                    text: Theme.t("wsmove.title", "Mover janela")
                     font.family: Theme.fontFamily
                     font.pixelSize: 17
                     font.weight: Font.Bold
@@ -283,7 +304,7 @@ PanelWindow {
 
                 Rectangle {
                     implicitHeight: 26
-                    implicitWidth: srcBadgeRow.implicitWidth + 18
+                    implicitWidth: Math.min(280, srcBadgeRow.implicitWidth + 18)
                     radius: 13
                     color: Theme.withAlpha(Theme.primary, 0.16)
                     border.width: 1
@@ -292,18 +313,26 @@ PanelWindow {
                     RowLayout {
                         id: srcBadgeRow
                         anchors.centerIn: parent
+                        width: Math.min(implicitWidth, parent.width - 14)
                         spacing: 6
+                        IconImage {
+                            visible: picker.srcWinIcon !== ""
+                            implicitSize: 13
+                            source: picker.srcWinIcon
+                        }
                         Text {
+                            visible: picker.srcWinIcon === ""
                             text: Theme.icons.monitor
                             font.family: Theme.iconFontFamily
                             font.pixelSize: 12
                             color: Theme.primary
                         }
                         Text {
-                            readonly property int cnt: picker.wsWindowCount(picker.srcWsId)
-                            text: picker.monTitle(picker.srcMonIdx, picker.effectiveMonitors[picker.srcMonIdx])
-                                + " · #" + picker.srcSlot
-                                + (cnt > 0 ? (" (" + cnt + ")") : "")
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            text: picker.srcWinAddr !== ""
+                                ? (picker.srcWinTitle + " · " + picker.monTitle(picker.srcMonIdx, picker.effectiveMonitors[picker.srcMonIdx]) + " #" + picker.srcSlot)
+                                : (picker.monTitle(picker.srcMonIdx, picker.effectiveMonitors[picker.srcMonIdx]) + " · #" + picker.srcSlot)
                             font.family: Theme.fontFamily
                             font.pixelSize: 11
                             font.weight: Font.DemiBold
@@ -531,7 +560,7 @@ PanelWindow {
                 }
             }
 
-            // Prévia viva da ação (Mover vs Trocar)
+            // Prévia viva da ação
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: 34
@@ -556,20 +585,20 @@ PanelWindow {
                     font.weight: Font.Medium
                     color: parent.isSame ? Theme.subtext : Theme.textColor
                     text: {
+                        if (picker.srcWinAddr === "")
+                            return Theme.t("wsmove.no_window", "Nenhuma janela ativa nesta área para mover");
                         if (parent.isSame)
                             return Theme.t("wsmove.same_slot", "Área de trabalho atual — escolha outro número ou tela");
                         if (parent.dstCount > 0) {
                             const wLabel = parent.dstCount === 1
                                 ? Theme.t("wsmove.win_one", "1 janela")
                                 : Theme.t("wsmove.win_many", "%1 janelas").replace("%1", String(parent.dstCount));
-                            return Theme.t("wsmove.preview_swap", "Trocar %1 ↔ %2 (%3)")
-                                .replace("%1", parent.srcLabel)
-                                .replace("%2", parent.dstLabel)
-                                .replace("%3", wLabel);
+                            return Theme.t("wsmove.preview_merge", "Mover janela → %1 (junta com %2)")
+                                .replace("%1", parent.dstLabel)
+                                .replace("%2", wLabel);
                         }
-                        return Theme.t("wsmove.preview_move", "Mover %1 → %2")
-                            .replace("%1", parent.srcLabel)
-                            .replace("%2", parent.dstLabel);
+                        return Theme.t("wsmove.preview_move", "Mover janela → %1")
+                            .replace("%1", parent.dstLabel);
                     }
                 }
             }

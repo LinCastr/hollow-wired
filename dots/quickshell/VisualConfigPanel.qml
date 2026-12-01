@@ -384,8 +384,8 @@ PanelWindow {
                 { key: "Super + Setas", action: Theme.t("binds.act_focus", "Mudar Foco entre Janelas") },
                 { key: "Super + 1..9", action: Theme.t("binds.act_workspace", "Mudar para Área de Trabalho (Workspace)") },
                 { key: "Super + Shift + 1..9", action: Theme.t("binds.act_movetoworkspace", "Mover Janela para Área de Trabalho") },
-                { key: "Super + Alt + 1..0", action: Theme.t("binds.act_movews_monitor", "Enviar/trocar Workspace para a Outra Tela (1–10)") },
-                { key: "Super + Alt + X", action: Theme.t("binds.act_movews_picker", "Escolher Tela e Número para a Workspace Atual") },
+                { key: "Super + Alt + 1..0", action: Theme.t("binds.act_movews_monitor", "Mover Janela Ativa para Outra Tela (1–10)") },
+                { key: "Super + Alt + X", action: Theme.t("binds.act_movews_picker", "Escolher Tela e Workspace para a Janela Ativa") },
                 { key: "Super + A", action: Theme.t("binds.act_scratchpad", "Abrir Área Especial (Scratchpad)") },
                 { key: "Super + D", action: Theme.t("binds.act_desktop", "Área de Trabalho Vazia mais Próxima (Show Desktop)") }
             ]

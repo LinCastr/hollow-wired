@@ -946,36 +946,37 @@ local function monitorForWs(wsId)
     return order[idx]
 end
 
--- Move/troca todas as janelas da workspace srcWs com a dstWs (ex.: ws 1 da
--- tela 2 = 11 <-> ws 9 da tela 1 = 9). Janelas fixadas (pinned) não se movem.
--- Com follow ~= false, o foco e o cursor acompanham para a tela de destino.
-function rice_swap_workspace(srcWs, dstWs, follow)
-    srcWs, dstWs = tonumber(srcWs), tonumber(dstWs)
-    if not srcWs or not dstWs or srcWs <= 0 or dstWs <= 0 or srcWs == dstWs then return end
+-- Move apenas a janela ativa (ou a janela indicada por winAddr) para a
+-- workspace dstWs (ex.: de ws 1 da tela 2 = 11 para ws 9 da tela 1 = 9) —
+-- igual ao Super + Shift + número, só que entre monitores. Janelas fixadas
+-- (pinned) não se movem. Com follow ~= false, o foco e o cursor acompanham.
+function rice_move_window_to_ws(dstWs, winAddr, follow)
+    dstWs = tonumber(dstWs)
+    if not dstWs or dstWs <= 0 then return end
 
     local curMon = hl.get_active_monitor()
-    local aw = hl.get_active_window()
-    local activeAddr = (aw and aw.mapped and not aw.pinned and aw.workspace and aw.workspace.id == srcWs)
-        and aw.address or nil
-
-    local srcWins, dstWins = {}, {}
-    for _, w in ipairs(hl.get_windows()) do
-        if w.mapped and not w.pinned and w.workspace then
-            local id = w.workspace.id
-            if id == srcWs then
-                srcWins[#srcWins + 1] = w.address
-            elseif id == dstWs then
-                dstWins[#dstWins + 1] = w.address
+    local addr, srcWs
+    if type(winAddr) == "string" and winAddr ~= "" then
+        if not winAddr:match("^0x") then winAddr = "0x" .. winAddr end
+        if not winAddr:match("^0x[0-9a-fA-F]+$") then return end
+        for _, w in ipairs(hl.get_windows()) do
+            if w.address == winAddr then
+                if not w.mapped or w.pinned then return end
+                srcWs = w.workspace and w.workspace.id or nil
+                addr = w.address
+                break
             end
         end
+    else
+        local aw = hl.get_active_window()
+        if not aw or not aw.mapped or aw.pinned then return end
+        addr = aw.address
+        srcWs = aw.workspace and aw.workspace.id or nil
     end
 
-    for _, addr in ipairs(srcWins) do
-        hl.dispatch(hl.dsp.window.move({ workspace = dstWs, window = "address:" .. addr, silent = true }))
-    end
-    for _, addr in ipairs(dstWins) do
-        hl.dispatch(hl.dsp.window.move({ workspace = srcWs, window = "address:" .. addr, silent = true }))
-    end
+    if not addr or srcWs == dstWs then return end
+
+    hl.dispatch(hl.dsp.window.move({ workspace = dstWs, window = "address:" .. addr, silent = true }))
 
     if follow ~= false then
         local dstMon = monitorForWs(dstWs)
@@ -984,19 +985,15 @@ function rice_swap_workspace(srcWs, dstWs, follow)
             focusMonitorCenter(dstMon)
             hl.dispatch(hl.dsp.focus({ workspace = dstWs }))
         end
-        if activeAddr then
-            hl.dispatch(hl.dsp.focus({ window = "address:" .. activeAddr }))
-        end
+        hl.dispatch(hl.dsp.focus({ window = "address:" .. addr }))
     end
 end
 
--- Envia a workspace atual para a posição `slot` (1..10) da próxima tela
--- (ou da própria tela se só houver uma), trocando caso já esteja ocupada.
+-- Envia a janela ativa para a posição `slot` (1..10) da próxima tela
+-- (ou da própria tela se só houver uma).
 function rice_move_ws_next_monitor(slot)
     slot = tonumber(slot)
     if not slot or slot < 1 or slot > 10 then return end
-    local w = hl.get_active_workspace()
-    if not w or not w.id or w.id <= 0 then return end
     local order = rice_monitor_order()
     local dstWs
     if rice_ws_per_monitor and #order >= 2 then
@@ -1008,7 +1005,7 @@ function rice_move_ws_next_monitor(slot)
     else
         dstWs = activeOffset() + slot
     end
-    rice_swap_workspace(w.id, dstWs, true)
+    rice_move_window_to_ws(dstWs, nil, true)
 end
 
 for i = 1, 10 do
@@ -1030,8 +1027,8 @@ hl.bind(mainMod .. " + X", function()
     focusMonitorCenter(order[(idx % #order) + 1])
 end)
 
--- Super + Alt + X: seletor visual para mover/trocar a workspace atual para
--- qualquer tela e número (1–10), útil principalmente com 2+ monitores.
+-- Super + Alt + X: seletor visual para mover a janela ativa para qualquer
+-- tela e workspace (1–10), útil principalmente com 2+ monitores.
 hl.bind(mainMod .. " + ALT + X", hl.dsp.exec_cmd("quickshell ipc call workspacemove toggle"))
 
 hl.bind(mainMod .. " + A",         hl.dsp.workspace.toggle_special("magic"))

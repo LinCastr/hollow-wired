@@ -518,7 +518,7 @@ ShellRoot {
         function hide(): void { if (cheatsheetLoader.item) cheatsheetLoader.item.open = false; }
     }
 
-    // Seletor visual de mover/trocar workspace entre telas (Super + Alt + X), sob demanda.
+    // Seletor visual para mover a janela ativa entre telas e workspaces (Super + Alt + X), sob demanda.
     property var _wmPending: null
     function _runWm(fn) {
         wmUnloadTimer.stop();
