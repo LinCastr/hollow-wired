@@ -242,6 +242,8 @@ PanelWindow {
                                 { keys: ["Super", "Tab"], desc: Theme.t("cheatsheet.desc_overview", "Visão geral das áreas de trabalho") },
                                 { keys: ["Super", sheetWindow.wsVertical ? "↑ / ↓" : "← / →"], desc: Theme.t("cheatsheet.desc_ws_switch", "Área de trabalho anterior / próxima") },
                                 { keys: ["Super", "Shift", sheetWindow.wsVertical ? "↑ / ↓" : "← / →"], desc: Theme.t("cheatsheet.desc_ws_move", "Levar a janela para a área vizinha") },
+                                { keys: ["Super", "Alt", "1..0"], desc: Theme.t("cheatsheet.desc_ws_send_mon", "Enviar/trocar workspace na outra tela (1–10)") },
+                                { keys: ["Super", "Alt", "X"], desc: Theme.t("cheatsheet.desc_ws_move_picker", "Escolher tela e número para a workspace atual") },
                                 { keys: ["Super", sheetWindow.wsVertical ? "← / →" : "↑ / ↓"], desc: Theme.t("cheatsheet.desc_focus", "Trocar o foco entre janelas") },
                                 { keys: ["Super", "Esc"], desc: Theme.t("cheatsheet.desc_taskmgr", "Gerenciador de tarefas") },
                                 { keys: ["Super", "'"], desc: Theme.t("cheatsheet.desc_dropterm", "Terminal drop-down suspenso") },

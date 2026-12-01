@@ -580,6 +580,7 @@ hl.layer_rule({ match = { namespace = "quickshell-visualconfig" }, blur = blurBi
 hl.layer_rule({ match = { namespace = "quickshell-clipboard" }, blur = blurBigPanels, ignore_alpha = 0.3 })
 hl.layer_rule({ match = { namespace = "quickshell-cheatsheet" }, blur = blurBigPanels, ignore_alpha = 0.3 })
 hl.layer_rule({ match = { namespace = "quickshell-overview" }, blur = blurBigPanels, ignore_alpha = 0.3 })
+hl.layer_rule({ match = { namespace = "quickshell-workspacemove" }, blur = blurBigPanels, ignore_alpha = 0.3 })
 -- Tela de sessão (Ctrl+Alt+Del) e senha do polkit: tela inteira, então seguem
 -- o nível de desfoque dos painéis grandes (sem blur no perfil leve).
 hl.layer_rule({ match = { namespace = "quickshell-session" }, blur = blurBigPanels, ignore_alpha = 0.3 })
@@ -924,10 +925,97 @@ hl.bind(mainMod .. " + ALT + right", hl.dsp.focus({ direction = "right" }))
 hl.bind(mainMod .. " + ALT + up",    hl.dsp.focus({ direction = "up" }))
 hl.bind(mainMod .. " + ALT + down",  hl.dsp.focus({ direction = "down" }))
 
+local function focusMonitorCenter(monName)
+    for _, m in ipairs(hl.get_monitors()) do
+        if m.name == monName then
+            local w, h = m.width, m.height
+            if (m.transform or 0) % 2 == 1 then w, h = h, w end
+            local sc = m.scale or 1
+            hl.dispatch(hl.dsp.cursor.move({ x = math.floor(m.x + w / sc / 2), y = math.floor(m.y + h / sc / 2) }))
+            hl.dispatch(hl.dsp.focus({ monitor = monName }))
+            return true
+        end
+    end
+    return false
+end
+
+local function monitorForWs(wsId)
+    if not rice_ws_per_monitor or not wsId or wsId <= 0 then return nil end
+    local order = rice_monitor_order()
+    local idx = math.floor((wsId - 1) / 10) + 1
+    return order[idx]
+end
+
+-- Move/troca todas as janelas da workspace srcWs com a dstWs (ex.: ws 1 da
+-- tela 2 = 11 <-> ws 9 da tela 1 = 9). Janelas fixadas (pinned) não se movem.
+-- Com follow ~= false, o foco e o cursor acompanham para a tela de destino.
+function rice_swap_workspace(srcWs, dstWs, follow)
+    srcWs, dstWs = tonumber(srcWs), tonumber(dstWs)
+    if not srcWs or not dstWs or srcWs <= 0 or dstWs <= 0 or srcWs == dstWs then return end
+
+    local curMon = hl.get_active_monitor()
+    local aw = hl.get_active_window()
+    local activeAddr = (aw and aw.mapped and not aw.pinned and aw.workspace and aw.workspace.id == srcWs)
+        and aw.address or nil
+
+    local srcWins, dstWins = {}, {}
+    for _, w in ipairs(hl.get_windows()) do
+        if w.mapped and not w.pinned and w.workspace then
+            local id = w.workspace.id
+            if id == srcWs then
+                srcWins[#srcWins + 1] = w.address
+            elseif id == dstWs then
+                dstWins[#dstWins + 1] = w.address
+            end
+        end
+    end
+
+    for _, addr in ipairs(srcWins) do
+        hl.dispatch(hl.dsp.window.move({ workspace = dstWs, window = "address:" .. addr, silent = true }))
+    end
+    for _, addr in ipairs(dstWins) do
+        hl.dispatch(hl.dsp.window.move({ workspace = srcWs, window = "address:" .. addr, silent = true }))
+    end
+
+    if follow ~= false then
+        local dstMon = monitorForWs(dstWs)
+        hl.dispatch(hl.dsp.focus({ workspace = dstWs }))
+        if dstMon and (not curMon or curMon.name ~= dstMon) then
+            focusMonitorCenter(dstMon)
+            hl.dispatch(hl.dsp.focus({ workspace = dstWs }))
+        end
+        if activeAddr then
+            hl.dispatch(hl.dsp.focus({ window = "address:" .. activeAddr }))
+        end
+    end
+end
+
+-- Envia a workspace atual para a posição `slot` (1..10) da próxima tela
+-- (ou da própria tela se só houver uma), trocando caso já esteja ocupada.
+function rice_move_ws_next_monitor(slot)
+    slot = tonumber(slot)
+    if not slot or slot < 1 or slot > 10 then return end
+    local w = hl.get_active_workspace()
+    if not w or not w.id or w.id <= 0 then return end
+    local order = rice_monitor_order()
+    local dstWs
+    if rice_ws_per_monitor and #order >= 2 then
+        local cur = hl.get_active_monitor()
+        local idx = 1
+        for i, n in ipairs(order) do if cur and n == cur.name then idx = i end end
+        local nextIdx = (idx % #order) + 1
+        dstWs = (nextIdx - 1) * 10 + slot
+    else
+        dstWs = activeOffset() + slot
+    end
+    rice_swap_workspace(w.id, dstWs, true)
+end
+
 for i = 1, 10 do
     local key = i % 10 -- 10 mapeia pra tecla 0
     hl.bind(mainMod .. " + " .. key,         function() hl.dispatch(hl.dsp.focus({ workspace = wsTarget(i) })) end)
     hl.bind(mainMod .. " + SHIFT + " .. key, function() hl.dispatch(hl.dsp.window.move({ workspace = wsTarget(i) })) end)
+    hl.bind(mainMod .. " + ALT + " .. key,   function() rice_move_ws_next_monitor(i) end)
 end
 
 -- Super + X: leva o mouse (e o foco) para o centro da próxima tela. Com uma
@@ -939,17 +1027,12 @@ hl.bind(mainMod .. " + X", function()
     local cur = hl.get_active_monitor()
     local idx = 1
     for i, n in ipairs(order) do if cur and n == cur.name then idx = i end end
-    local nextName = order[(idx % #order) + 1]
-    for _, m in ipairs(hl.get_monitors()) do
-        if m.name == nextName then
-            local w, h = m.width, m.height
-            if (m.transform or 0) % 2 == 1 then w, h = h, w end
-            local sc = m.scale or 1
-            hl.dispatch(hl.dsp.cursor.move({ x = math.floor(m.x + w / sc / 2), y = math.floor(m.y + h / sc / 2) }))
-            hl.dispatch(hl.dsp.focus({ monitor = nextName }))
-        end
-    end
+    focusMonitorCenter(order[(idx % #order) + 1])
 end)
+
+-- Super + Alt + X: seletor visual para mover/trocar a workspace atual para
+-- qualquer tela e número (1–10), útil principalmente com 2+ monitores.
+hl.bind(mainMod .. " + ALT + X", hl.dsp.exec_cmd("quickshell ipc call workspacemove toggle"))
 
 hl.bind(mainMod .. " + A",         hl.dsp.workspace.toggle_special("magic"))
 hl.bind(mainMod .. " + SHIFT + A", hl.dsp.window.move({ workspace = "special:magic" }))

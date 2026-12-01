@@ -94,3 +94,4 @@ singleton LockConfig 1.0 LockConfig.qml
 SettingsLockPreviewTab 1.0 SettingsLockPreviewTab.qml
 SettingsShortcutsTab 1.0 SettingsShortcutsTab.qml
 PhysicsCables 1.0 PhysicsCables.qml
+WorkspaceMove 1.0 WorkspaceMove.qml

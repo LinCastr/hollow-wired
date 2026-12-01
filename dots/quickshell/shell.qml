@@ -217,6 +217,7 @@ ShellRoot {
     // regra do hyprland.lua). Barra e dock "principais" ficam na primeira; as
     // outras telas ganham cópias (Variants abaixo).
     property var monOrder: []
+    property bool perMonitorWs: true
     function screenNamed(name) {
         const list = Quickshell.screens;
         for (let i = 0; i < list.length; i++) if (list[i].name === name) return list[i];
@@ -234,7 +235,13 @@ ShellRoot {
         command: ["rice-monitors", "order"]
         running: true
         stdout: StdioCollector {
-            onStreamFinished: { try { shellRoot.monOrder = JSON.parse(text).monitors || []; } catch (e) {} }
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse(text);
+                    shellRoot.monOrder = d.monitors || [];
+                    shellRoot.perMonitorWs = d.per_monitor !== false;
+                } catch (e) {}
+            }
         }
     }
     Connections {
@@ -509,6 +516,45 @@ ShellRoot {
         }
         function show(): void { shellRoot._runCs(it => { it.open = true; }); }
         function hide(): void { if (cheatsheetLoader.item) cheatsheetLoader.item.open = false; }
+    }
+
+    // Seletor visual de mover/trocar workspace entre telas (Super + Alt + X), sob demanda.
+    property var _wmPending: null
+    function _runWm(fn) {
+        wmUnloadTimer.stop();
+        if (workspaceMoveLoader.item) fn(workspaceMoveLoader.item);
+        else { shellRoot._wmPending = fn; workspaceMoveLoader.active = true; }
+    }
+    Timer {
+        id: wmUnloadTimer
+        interval: 30000
+        onTriggered: if (workspaceMoveLoader.item && !workspaceMoveLoader.item.open) { workspaceMoveLoader.active = false; gc(); }
+    }
+    LazyLoader {
+        id: workspaceMoveLoader
+        active: false
+        source: Qt.resolvedUrl("WorkspaceMove.qml")
+        onItemChanged: {
+            if (!item) return;
+            item.monOrder = Qt.binding(() => shellRoot.monOrder);
+            item.perMonitor = Qt.binding(() => shellRoot.perMonitorWs);
+            if (shellRoot._wmPending) {
+                const fn = shellRoot._wmPending; shellRoot._wmPending = null; fn(item);
+            }
+        }
+    }
+    Connections {
+        target: workspaceMoveLoader.item
+        function onOpenChanged() { if (!workspaceMoveLoader.item.open) wmUnloadTimer.restart(); else wmUnloadTimer.stop(); }
+    }
+    IpcHandler {
+        target: "workspacemove"
+        function toggle(): void {
+            if (workspaceMoveLoader.item && workspaceMoveLoader.item.open) workspaceMoveLoader.item.open = false;
+            else shellRoot._runWm(it => { it.open = true; });
+        }
+        function open(): void { shellRoot._runWm(it => { it.open = true; }); }
+        function hide(): void { if (workspaceMoveLoader.item) workspaceMoveLoader.item.open = false; }
     }
 
     Clipboard {}

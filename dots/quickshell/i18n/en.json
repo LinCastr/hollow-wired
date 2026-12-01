@@ -2305,5 +2305,20 @@
   "opt.dolphin_theme": "Dolphin & KDE apps theme (HollowWired + Papirus-Dark)",
   "opt.ws_direction": "Horizontal or vertical workspaces",
   "opt.cursor_theme": "Mouse cursor theme and size (Bibata-Modern-Ice)",
-  "opt.tips": "Usage tips in notifications (enable or restart)"
+  "opt.tips": "Usage tips in notifications (enable or restart)",
+  "cheatsheet.desc_ws_send_mon": "Send/swap workspace to the other screen (1–10)",
+  "cheatsheet.desc_ws_move_picker": "Choose screen and slot for the current workspace",
+  "binds.act_movews_monitor": "Send/swap Workspace to Another Screen (1–10)",
+  "binds.act_movews_picker": "Choose Screen & Slot for Current Workspace",
+  "wsmove.title": "Move workspace",
+  "wsmove.all_screens": "All screens",
+  "wsmove.screen_n": "Screen %1",
+  "wsmove.current_screen": "current",
+  "wsmove.keys_ready": "Keys 1–9, 0",
+  "wsmove.same_slot": "Current workspace — pick another slot or screen",
+  "wsmove.win_one": "1 window",
+  "wsmove.win_many": "%1 windows",
+  "wsmove.preview_move": "Move %1 → %2",
+  "wsmove.preview_swap": "Swap %1 ↔ %2 (%3)",
+  "wsmove.hint": "1–9, 0: send right away  ·  ↑↓ / Tab: switch screen  ·  ←→ + Enter: pick  ·  Esc: close"
 }

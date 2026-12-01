@@ -2305,5 +2305,20 @@
   "opt.dolphin_theme": "Tema do Dolphin e apps KDE (HollowWired + Papirus-Dark)",
   "opt.ws_direction": "Áreas de trabalho na horizontal ou vertical (Workspaces)",
   "opt.cursor_theme": "Tema e tamanho do cursor do mouse (Bibata-Modern-Ice)",
-  "opt.tips": "Dicas de uso em notificação (ativar ou recomeçar)"
+  "opt.tips": "Dicas de uso em notificação (ativar ou recomeçar)",
+  "cheatsheet.desc_ws_send_mon": "Enviar/trocar workspace na outra tela (1–10)",
+  "cheatsheet.desc_ws_move_picker": "Escolher tela e número para a workspace atual",
+  "binds.act_movews_monitor": "Enviar/trocar Workspace para a Outra Tela (1–10)",
+  "binds.act_movews_picker": "Escolher Tela e Número para a Workspace Atual",
+  "wsmove.title": "Mover área de trabalho",
+  "wsmove.all_screens": "Todas as telas",
+  "wsmove.screen_n": "Tela %1",
+  "wsmove.current_screen": "atual",
+  "wsmove.keys_ready": "Teclas 1–9, 0",
+  "wsmove.same_slot": "Área de trabalho atual — escolha outro número ou tela",
+  "wsmove.win_one": "1 janela",
+  "wsmove.win_many": "%1 janelas",
+  "wsmove.preview_move": "Mover %1 → %2",
+  "wsmove.preview_swap": "Trocar %1 ↔ %2 (%3)",
+  "wsmove.hint": "1–9, 0: enviar na hora  ·  ↑↓ / Tab: trocar tela  ·  ←→ + Enter: escolher  ·  Esc: fechar"
 }
