@@ -50,8 +50,16 @@ PanelWindow {
     property string selectedWidgetId: ""
     property bool configLoaded: false
     property var allConfig: ({})
-    readonly property int currentWs: Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : 1
+    readonly property var hyprMonitor: Hyprland.monitorFor(dwWindow.screen)
+    readonly property int currentWs: (hyprMonitor && hyprMonitor.activeWorkspace)
+        ? hyprMonitor.activeWorkspace.id
+        : (Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : 1)
     property var currentList: allConfig[String(currentWs)] || []
+
+    function toggleEdit() {
+        dwWindow.editMode = !dwWindow.editMode;
+        if (!dwWindow.editMode) dwWindow.selectedWidgetId = "";
+    }
 
     readonly property bool hasStatsWidget: {
         if (!currentList || !Array.isArray(currentList)) return false;
@@ -2412,25 +2420,5 @@ PanelWindow {
             }
         }
     }
-
-    IpcHandler {
-        target: "desktopwidgets"
-
-        function toggleEdit(): void {
-            dwWindow.editMode = !dwWindow.editMode;
-            if (!dwWindow.editMode) dwWindow.selectedWidgetId = "";
-        }
-
-        function add(type: string): void {
-            dwWindow.addWidget(type);
-        }
-
-        function snap(): void {
-            dwWindow.snapToGrid = !dwWindow.snapToGrid;
-        }
-
-        function select(id: string): void {
-            dwWindow.selectedWidgetId = id;
-        }
-    }
+    // IPC `desktopwidgets` gerenciado por shell.qml para rotear para a tela com foco.
 }

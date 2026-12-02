@@ -18,6 +18,7 @@ PanelWindow {
     property real mx: 0
     property real my: 0
     property bool hasWaywallen: false
+    signal editWidgetsRequested(var targetScr)
 
     visible: false
     color: "transparent"
@@ -29,13 +30,12 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     // OnDemand (não Exclusive): com Exclusive a outra tela ficava sem clique
-    // até fechar. Abre na tela com foco, escolhida no momento de abrir.
+    // até fechar. Abre na tela clicada (ou na tela com foco via IPC).
     property var targetScreen: null
     screen: targetScreen || Theme.primaryScreen
-    readonly property bool _openForScreen: open
-    on_OpenForScreenChanged: if (_openForScreen) targetScreen = Theme.focusedScreen()
 
-    function popup(x, y) {
+    function popup(x, y, scr) {
+        menu.targetScreen = scr || Theme.focusedScreen();
         menu.mx = x;
         menu.my = y;
         waywallenCheck.running = true;
@@ -84,7 +84,7 @@ PanelWindow {
         { icon: Theme.icons.monitor, label: Theme.t("dmenu.static_wallpaper", "Usar uma imagem de fundo"), keys: "", enabled: true,
           action: () => Quickshell.execDetached(["rice-wallpaper-set"]) },
         { icon: Theme.icons.dashboard, label: Theme.t("dmenu.widgets", "Editar widgets"), keys: "Super + W", enabled: true,
-          action: () => Quickshell.execDetached(["quickshell", "ipc", "call", "desktopwidgets", "toggleEdit"]) },
+          action: () => menu.editWidgetsRequested(menu.targetScreen || menu.screen) },
         { separator: true },
         { icon: Theme.icons.disk, label: Theme.t("dmenu.files", "Arquivos"), keys: "Super + E", enabled: true,
           action: () => Quickshell.execDetached(["dolphin"]) },

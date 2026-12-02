@@ -65,13 +65,33 @@ ShellRoot {
         }
     }
 
+    property var extraDwByName: ({})
+    function dwForScreen(scr) {
+        const name = scr ? scr.name : "";
+        if (name && shellRoot.extraDwByName[name]) return shellRoot.extraDwByName[name];
+        return dw;
+    }
+
     DesktopWidgets {
         id: dw
         screen: shellRoot.primaryScreen
         paused: shellRoot.hasFullscreen
-        onDesktopRightClicked: (x, y) => desktopMenu.popup(x, y)
+        onDesktopRightClicked: (x, y) => desktopMenu.popup(x, y, shellRoot.primaryScreen)
     }
-    DesktopMenu { id: desktopMenu }
+    IpcHandler {
+        target: "desktopwidgets"
+        function toggleEdit(): void { shellRoot.dwForScreen(Theme.focusedScreen()).toggleEdit(); }
+        function add(type: string): void { shellRoot.dwForScreen(Theme.focusedScreen()).addWidget(type); }
+        function snap(): void {
+            const target = shellRoot.dwForScreen(Theme.focusedScreen());
+            target.snapToGrid = !target.snapToGrid;
+        }
+        function select(id: string): void { shellRoot.dwForScreen(Theme.focusedScreen()).selectedWidgetId = id; }
+    }
+    DesktopMenu {
+        id: desktopMenu
+        onEditWidgetsRequested: scr => shellRoot.dwForScreen(scr).toggleEdit()
+    }
     Frame { id: frameScope }
     WallpaperFade { id: wallFade }
 
@@ -377,6 +397,26 @@ ShellRoot {
                 pal: extra.pal
                 energy: sidebar
                 launcherOpen: shellRoot.launcherOpen
+            }
+            DesktopWidgets {
+                id: extraDw
+                screen: extra.modelData
+                visible: !shellRoot.captureMode
+                paused: {
+                    const m = Hyprland.monitorFor(extra.modelData);
+                    return (m && m.activeWorkspace && m.activeWorkspace.hasFullscreen) || false;
+                }
+                onDesktopRightClicked: (x, y) => desktopMenu.popup(x, y, extra.modelData)
+                Component.onCompleted: {
+                    const map = Object.assign({}, shellRoot.extraDwByName);
+                    map[extra.modelData.name] = extraDw;
+                    shellRoot.extraDwByName = map;
+                }
+                Component.onDestruction: {
+                    const map = Object.assign({}, shellRoot.extraDwByName);
+                    if (map[extra.modelData.name] === extraDw) delete map[extra.modelData.name];
+                    shellRoot.extraDwByName = map;
+                }
             }
         }
     }
