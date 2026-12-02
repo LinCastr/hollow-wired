@@ -309,7 +309,32 @@ end
 
 if hasNvidia and hasIgpu then
     -- Laptop híbrido (Optimus / PRIME): compositor roda liso na iGPU (Intel ou AMD),
-    -- eliminando overhead de cópia inter-GPU. Jogos usam dGPU via prime-run.
+    -- eliminando overhead de cópia inter-GPU. Jogos usam dGPU via game-run / prime-run.
+    -- AQ_DRM_DEVICES coloca a iGPU como 1ª placa (renderização do compositor) e a
+    -- NVIDIA como 2ª (necessária para saídas HDMI/DP soldadas na dGPU).
+    local drmPipe = io.popen([[sh -c '
+        igpu=""; dgpu=""
+        for c in /sys/class/drm/card[0-9]*; do
+            case "$c" in *-*) continue ;; esac
+            [ -f "$c/device/vendor" ] || continue
+            v=$(cat "$c/device/vendor" 2>/dev/null)
+            dev="/dev/dri/${c##*/}"
+            pci=$(basename "$(readlink -f "$c/device")" 2>/dev/null)
+            [ -e "/dev/dri/by-path/pci-${pci}-card" ] && dev="/dev/dri/by-path/pci-${pci}-card"
+            case "$v" in
+                0x8086|0x1002) igpu="${igpu:+$igpu:}$dev" ;;
+                0x10de)        dgpu="${dgpu:+$dgpu:}$dev" ;;
+            esac
+        done
+        if [ -n "$igpu" ] && [ -n "$dgpu" ]; then echo "$igpu:$dgpu"; fi
+    ']])
+    if drmPipe then
+        local drmOrder = drmPipe:read("*l")
+        drmPipe:close()
+        if drmOrder and drmOrder ~= "" then
+            hl.env("AQ_DRM_DEVICES", drmOrder)
+        end
+    end
     hl.env("__NV_PRIME_RENDER_OFFLOAD", "0")
     hl.env("__GLX_VENDOR_LIBRARY_NAME", "mesa")
     -- Aqui já houve um `hl.env("DRI_PRIME", "0")`, posto junto do conserto do

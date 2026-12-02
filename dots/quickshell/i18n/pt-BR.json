@@ -2322,5 +2322,9 @@
   "wsmove.win_many": "%1 janelas",
   "wsmove.preview_move": "Mover janela → %1",
   "wsmove.preview_merge": "Mover janela → %1 (junta com %2)",
-  "wsmove.hint": "1–9, 0: enviar na hora  ·  ↑↓ / Tab: trocar tela  ·  ←→ + Enter: escolher  ·  Esc: fechar"
+  "wsmove.hint": "1–9, 0: enviar na hora  ·  ↑↓ / Tab: trocar tela  ·  ←→ + Enter: escolher  ·  Esc: fechar",
+  "bt.disconnecting": "Desconectando…",
+  "bt.connected_toast": "Conectado a ",
+  "bt.disconnected_toast": "Desconectado de ",
+  "bt.removed_toast": "Dispositivo esquecido: "
 }

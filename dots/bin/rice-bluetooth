@@ -1,162 +1,410 @@
 #!/usr/bin/env python3
 """
-rice-bluetooth: Gerenciamento CLI e JSON de dispositivos Bluetooth para o Rice Hyprland / Quickshell
+rice-bluetooth: Gerenciamento CLI e JSON de dispositivos Bluetooth via BlueZ D-Bus (busctl)
 Uso:
   rice-bluetooth status
-  rice-bluetooth toggle-power
-  rice-bluetooth scan
-  rice-bluetooth connect <MAC>
-  rice-bluetooth disconnect <MAC>
-  rice-bluetooth pair <MAC>
-  rice-bluetooth remove <MAC>
+  rice-bluetooth toggle-power [--quiet]
+  rice-bluetooth scan [--quiet]
+  rice-bluetooth connect <MAC> [--quiet]
+  rice-bluetooth disconnect <MAC> [--quiet]
+  rice-bluetooth pair <MAC> [--quiet]
+  rice-bluetooth remove <MAC> [--quiet]
 """
 
-import sys
-import subprocess
 import json
-import re
+import subprocess
+import sys
+import time
 
-def notify(msg, title="Bluetooth", icon="bluetooth"):
+
+def notify(msg, title="Bluetooth", icon="bluetooth", quiet=False):
+    if quiet:
+        return
     try:
-        subprocess.run(["notify-send", "-a", "Bluetooth", "-i", icon, "-t", "2500", title, msg], check=False)
+        subprocess.run(
+            ["notify-send", "-a", "Bluetooth", "-i", icon, "-t", "3000", title, msg],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
     except Exception:
         pass
+
+
+def get_managed_objects():
+    try:
+        res = subprocess.run(
+            [
+                "busctl",
+                "--timeout=5",
+                "--json=short",
+                "call",
+                "org.bluez",
+                "/",
+                "org.freedesktop.DBus.ObjectManager",
+                "GetManagedObjects",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=6,
+        )
+        if res.returncode != 0 or not res.stdout.strip():
+            return {}
+        return json.loads(res.stdout)["data"][0]
+    except Exception:
+        return {}
+
+
+def prop(iface_dict, key, default=None):
+    entry = iface_dict.get(key)
+    if isinstance(entry, dict) and "data" in entry:
+        return entry["data"]
+    return default
+
+
+def friendly_icon(name, raw_icon):
+    low = (name or "").lower()
+    raw = (raw_icon or "").lower()
+    if any(k in low for k in ("controller", "xbox", "dualsense", "wireless controller", "pro controller")) or raw == "input-gaming":
+        return "gamepad"
+    if any(k in low for k in ("headset", "fone", "buds", "pod", "arctis", "echo")) or "audio" in raw:
+        return "headset"
+    if "mouse" in low or raw == "input-mouse":
+        return "mouse"
+    if "keyboard" in low or raw == "input-keyboard":
+        return "keyboard"
+    if "phone" in low or raw == "phone":
+        return "phone"
+    return "bluetooth"
+
+
+def find_adapter(objects):
+    adapters = [
+        (path, ifaces["org.bluez.Adapter1"])
+        for path, ifaces in sorted(objects.items())
+        if "org.bluez.Adapter1" in ifaces
+    ]
+    if not adapters:
+        return None, {}
+    # Prefer powered adapter if multiple exist
+    for path, a in adapters:
+        if prop(a, "Powered", False):
+            return path, a
+    return adapters[0]
+
+
+def find_device(objects, mac):
+    want = mac.strip().upper()
+    for path, ifaces in objects.items():
+        dev = ifaces.get("org.bluez.Device1")
+        if dev and (prop(dev, "Address", "") or "").upper() == want:
+            return path, dev, ifaces
+    return None, None, {}
+
+
+def busctl_set_prop(path, iface, name, sig, value):
+    return subprocess.run(
+        ["busctl", "--timeout=5", "set-property", "org.bluez", path, iface, name, sig, value],
+        capture_output=True,
+        text=True,
+        timeout=6,
+    )
+
+
+def busctl_call(path, iface, method, args=None, timeout=15):
+    cmd = ["busctl", f"--timeout={timeout}", "call", "org.bluez", path, iface, method]
+    if args:
+        cmd.extend(args)
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout + 2)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(cmd, 124, "", "Timeout waiting for Bluetooth device")
+
+
+def friendly_error(raw_err):
+    msg = (raw_err or "").strip()
+    low = msg.lower()
+    if "page-timeout" in low or "host is down" in low or "timeout" in low or "timed out" in low:
+        return "Dispositivo desligado ou fora de alcance"
+    if "connection refused" in low or "br-connection-refused" in low:
+        return "Conexão recusada pelo dispositivo"
+    if "profile-unavailable" in low or "protocol not available" in low:
+        return "Perfil de áudio/Bluetooth indisponível"
+    if "inprogress" in low or "in progress" in low or "busy" in low:
+        return "Conexão já em andamento"
+    if "authentication" in low or "canceled" in low or "cancelled" in low:
+        return "Autenticação cancelada ou falhou"
+    if "not ready" in low or "powered" in low:
+        return "Adaptador Bluetooth desligado"
+    if "doesn't exist" in low or "not available" in low or "not found" in low:
+        return "Dispositivo não encontrado"
+    if msg.startswith("Call failed:"):
+        msg = msg[len("Call failed:"):].strip()
+    return msg[:90] if msg else "Não foi possível conectar"
+
+
+def ensure_powered(adapter_path, adapter_dict):
+    if not adapter_path:
+        return False
+    if prop(adapter_dict, "Powered", False):
+        return True
+    subprocess.run(["rfkill", "unblock", "bluetooth"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    res = busctl_set_prop(adapter_path, "org.bluez.Adapter1", "Powered", "b", "true")
+    if res.returncode == 0:
+        time.sleep(0.4)
+        return True
+    return False
+
 
 def get_status():
-    powered = False
-    discovering = False
-    try:
-        show_out = subprocess.check_output(["bluetoothctl", "show"], text=True, stderr=subprocess.DEVNULL)
-        powered = "Powered: yes" in show_out
-        discovering = "Discovering: yes" in show_out
-    except Exception:
-        pass
+    objects = get_managed_objects()
+    adapter_path, adapter = find_adapter(objects)
+    powered = bool(prop(adapter, "Powered", False)) if adapter_path else False
+    discovering = bool(prop(adapter, "Discovering", False)) if adapter_path else False
 
     devices = []
-    if powered:
-        try:
-            devs_out = subprocess.check_output(["bluetoothctl", "devices"], text=True, stderr=subprocess.DEVNULL)
-            seen_macs = set()
-            for line in devs_out.strip().split("\n"):
-                if not line.strip():
-                    continue
-                parts = line.strip().split(" ", 2)
-                if len(parts) >= 3 and parts[0] == "Device":
-                    mac = parts[1]
-                    name = parts[2]
-                    if mac in seen_macs:
-                        continue
-                    seen_macs.add(mac)
-
-                    info_out = ""
-                    try:
-                        info_out = subprocess.check_output(["bluetoothctl", "info", mac], text=True, stderr=subprocess.DEVNULL)
-                    except Exception:
-                        pass
-
-                    connected = "Connected: yes" in info_out
-                    paired = "Paired: yes" in info_out
-                    trusted = "Trusted: yes" in info_out
-
-                    icon_match = re.search(r"Icon:\s+([^\n]+)", info_out)
-                    raw_icon = icon_match.group(1).strip() if icon_match else ""
-
-                    # Map icon to friendly category
-                    low_name = name.lower()
-                    if "controller" in low_name or "xbox" in low_name or "dualsense" in low_name or raw_icon == "input-gaming":
-                        icon = "gamepad"
-                    elif "headset" in low_name or "fone" in low_name or "buds" in low_name or "pod" in low_name or "audio" in raw_icon:
-                        icon = "headset"
-                    elif "mouse" in low_name or raw_icon == "input-mouse":
-                        icon = "mouse"
-                    elif "keyboard" in low_name or raw_icon == "input-keyboard":
-                        icon = "keyboard"
-                    elif "phone" in low_name or raw_icon == "phone":
-                        icon = "phone"
-                    else:
-                        icon = "bluetooth"
-
+    if adapter_path and powered:
+        prefix = adapter_path + "/"
+        for path, ifaces in objects.items():
+            if not path.startswith(prefix):
+                continue
+            dev = ifaces.get("org.bluez.Device1")
+            if not dev:
+                continue
+            mac = prop(dev, "Address", "")
+            if not mac:
+                continue
+            name = prop(dev, "Alias") or prop(dev, "Name") or mac
+            connected = bool(prop(dev, "Connected", False))
+            paired = bool(prop(dev, "Paired", False))
+            trusted = bool(prop(dev, "Trusted", False))
+            raw_icon = prop(dev, "Icon", "")
+            bat_iface = ifaces.get("org.bluez.Battery1") or {}
+            battery = prop(bat_iface, "Percentage", None)
+            if battery is not None:
+                try:
+                    battery = int(battery)
+                except (TypeError, ValueError):
                     battery = None
-                    bat_match = re.search(r"Battery Percentage:\s+0x[0-9a-fA-F]+\s+\((\d+)\)", info_out)
-                    if bat_match:
-                        battery = int(bat_match.group(1))
-                    else:
-                        bat_match2 = re.search(r"Battery Percentage:\s+(\d+)", info_out)
-                        if bat_match2:
-                            battery = int(bat_match2.group(1))
 
-                    devices.append({
-                        "mac": mac,
-                        "name": name,
-                        "connected": connected,
-                        "paired": paired,
-                        "trusted": trusted,
-                        "icon": icon,
-                        "battery": battery
-                    })
-        except Exception:
-            pass
+            devices.append({
+                "mac": mac,
+                "name": name,
+                "connected": connected,
+                "paired": paired,
+                "trusted": trusted,
+                "icon": friendly_icon(name, raw_icon),
+                "battery": battery,
+            })
 
-    # Sort connected first, then paired, then name
     devices.sort(key=lambda d: (not d["connected"], not d["paired"], d["name"].lower()))
     return {"powered": powered, "discovering": discovering, "devices": devices}
 
+
+def ensure_a2dp_audio(dev_path, uuids):
+    """Em fones dual-mode (BLE + Classic A2DP), Device1.Connect pode subir só o
+    link BLE (bateria/GATT) sem criar o sink de áudio A2DP no PipeWire. Se o
+    dispositivo anuncia Audio Sink (0x110b) e ainda não tem MediaTransport1,
+    conecta explicitamente o perfil A2DP."""
+    a2dp_uuid = "0000110b-0000-1000-8000-00805f9b34fb"
+    if a2dp_uuid not in (uuids or []):
+        return
+    objs = get_managed_objects()
+    prefix = dev_path + "/"
+    has_transport = any(
+        p.startswith(prefix) and "org.bluez.MediaTransport1" in ifaces
+        for p, ifaces in objs.items()
+    )
+    if not has_transport:
+        busctl_call(dev_path, "org.bluez.Device1", "ConnectProfile", ["s", a2dp_uuid], timeout=10)
+
+
+def do_connect(mac, quiet=False):
+    objects = get_managed_objects()
+    adapter_path, adapter = find_adapter(objects)
+    if not adapter_path:
+        err = "Nenhum adaptador Bluetooth encontrado"
+        notify(err, "Erro Bluetooth", quiet=quiet)
+        return {"success": False, "mac": mac, "error": err}
+
+    if not ensure_powered(adapter_path, adapter):
+        err = "Não foi possível ligar o Bluetooth"
+        notify(err, "Erro Bluetooth", quiet=quiet)
+        return {"success": False, "mac": mac, "error": err}
+
+    dev_path, dev, _ = find_device(objects, mac)
+    if not dev_path:
+        objects = get_managed_objects()
+        dev_path, dev, _ = find_device(objects, mac)
+    if not dev_path:
+        err = "Dispositivo não encontrado"
+        notify(err, "Erro Bluetooth", quiet=quiet)
+        return {"success": False, "mac": mac, "error": err}
+
+    name = prop(dev, "Alias") or prop(dev, "Name") or mac
+
+    uuids = prop(dev, "UUIDs", []) or []
+
+    if prop(dev, "Connected", False):
+        ensure_a2dp_audio(dev_path, uuids)
+        return {"success": True, "mac": mac, "name": name}
+
+    # Para descoberta antes de conectar (evita falhas/conflitos de rádio em vários chips)
+    if prop(adapter, "Discovering", False):
+        busctl_call(adapter_path, "org.bluez.Adapter1", "StopDiscovery", timeout=3)
+
+    if prop(dev, "Blocked", False):
+        busctl_set_prop(dev_path, "org.bluez.Device1", "Blocked", "b", "false")
+
+    if not prop(dev, "Trusted", False):
+        busctl_set_prop(dev_path, "org.bluez.Device1", "Trusted", "b", "true")
+
+    if not prop(dev, "Paired", False):
+        notify(f"Pareando com {name}...", "Bluetooth", quiet=quiet)
+        pair_res = busctl_call(dev_path, "org.bluez.Device1", "Pair", timeout=20)
+        if pair_res.returncode != 0 and "AlreadyExists" not in pair_res.stderr:
+            err = friendly_error(pair_res.stderr or pair_res.stdout)
+            notify(f"{name}: {err}", "Erro Bluetooth", quiet=quiet)
+            return {"success": False, "mac": mac, "name": name, "error": err}
+
+    notify(f"Conectando a {name}...", "Bluetooth", quiet=quiet)
+    res = busctl_call(dev_path, "org.bluez.Device1", "Connect", timeout=15)
+    if res.returncode == 0:
+        ensure_a2dp_audio(dev_path, uuids)
+        notify(f"Conectado a {name}", "Bluetooth", quiet=quiet)
+        return {"success": True, "mac": mac, "name": name}
+
+    raw_err = (res.stderr or res.stdout or "").strip()
+
+    # Se deu timeout no cliente ou ficou preso em br-connection-busy, cancela a
+    # tentativa pendente no BlueZ para não travar a próxima tentativa.
+    if res.returncode == 124 or "timed out" in raw_err.lower() or "busy" in raw_err.lower():
+        busctl_call(dev_path, "org.bluez.Device1", "Disconnect", timeout=4)
+
+    # Em fones dual-mode (Classic A2DP + BLE/LE Audio), Connect() pode travar/falhar
+    # tentando BLE primeiro enquanto o perfil A2DP clássico (0x110b) responde na hora.
+    a2dp_uuid = "0000110b-0000-1000-8000-00805f9b34fb"
+    if a2dp_uuid in uuids and (
+        res.returncode == 124
+        or "timed out" in raw_err.lower()
+        or "le-connection" in raw_err.lower()
+        or "profile-unavailable" in raw_err.lower()
+        or "busy" in raw_err.lower()
+    ):
+        time.sleep(0.4)
+        prof_res = busctl_call(dev_path, "org.bluez.Device1", "ConnectProfile", ["s", a2dp_uuid], timeout=12)
+        if prof_res.returncode == 0:
+            notify(f"Conectado a {name}", "Bluetooth", quiet=quiet)
+            return {"success": True, "mac": mac, "name": name}
+        raw_err = (prof_res.stderr or prof_res.stdout or raw_err).strip()
+        if prof_res.returncode == 124 or "timed out" in raw_err.lower():
+            busctl_call(dev_path, "org.bluez.Device1", "Disconnect", timeout=4)
+
+    # Confere se o dispositivo chegou a conectar mesmo com erro transitório de perfil
+    check = subprocess.run(
+        ["busctl", "--timeout=3", "get-property", "org.bluez", dev_path, "org.bluez.Device1", "Connected"],
+        capture_output=True,
+        text=True,
+        timeout=4,
+    )
+    if check.returncode == 0 and "true" in check.stdout.lower():
+        ensure_a2dp_audio(dev_path, uuids)
+        notify(f"Conectado a {name}", "Bluetooth", quiet=quiet)
+        return {"success": True, "mac": mac, "name": name}
+
+    err = friendly_error(raw_err)
+    notify(f"{name}: {err}", "Erro Bluetooth", quiet=quiet)
+    return {"success": False, "mac": mac, "name": name, "error": err}
+
+
+def do_disconnect(mac, quiet=False):
+    objects = get_managed_objects()
+    dev_path, dev, _ = find_device(objects, mac)
+    if not dev_path:
+        return {"success": False, "mac": mac, "error": "Dispositivo não encontrado"}
+    name = prop(dev, "Alias") or prop(dev, "Name") or mac
+    res = busctl_call(dev_path, "org.bluez.Device1", "Disconnect", timeout=10)
+    if res.returncode == 0:
+        notify(f"Desconectado de {name}", "Bluetooth", quiet=quiet)
+        return {"success": True, "mac": mac, "name": name}
+    err = friendly_error(res.stderr or res.stdout)
+    notify(f"{name}: {err}", "Erro Bluetooth", quiet=quiet)
+    return {"success": False, "mac": mac, "name": name, "error": err}
+
+
+def do_remove(mac, quiet=False):
+    objects = get_managed_objects()
+    dev_path, dev, _ = find_device(objects, mac)
+    if not dev_path:
+        return {"success": False, "mac": mac, "error": "Dispositivo não encontrado"}
+    name = prop(dev, "Alias") or prop(dev, "Name") or mac
+    adapter_path = prop(dev, "Adapter") or dev_path.rsplit("/", 1)[0]
+    res = busctl_call(adapter_path, "org.bluez.Adapter1", "RemoveDevice", ["o", dev_path], timeout=10)
+    if res.returncode == 0:
+        notify(f"Dispositivo {name} esquecido", "Bluetooth", quiet=quiet)
+        return {"success": True, "mac": mac, "name": name}
+    err = friendly_error(res.stderr or res.stdout)
+    notify(f"{name}: {err}", "Erro Bluetooth", quiet=quiet)
+    return {"success": False, "mac": mac, "name": name, "error": err}
+
+
 def main():
-    cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
+    raw_args = sys.argv[1:]
+    quiet = "--quiet" in raw_args
+    args = [a for a in raw_args if a != "--quiet"]
+    cmd = args[0] if args else "status"
 
     if cmd == "status":
-        print(json.dumps(get_status(), indent=2))
+        print(json.dumps(get_status(), indent=2, ensure_ascii=False))
         return
 
     if cmd == "toggle-power":
-        curr = get_status()
-        new_state = "off" if curr["powered"] else "on"
-        subprocess.run(["bluetoothctl", "power", new_state], check=False)
-        notify(f"Bluetooth {'Ligado' if new_state == 'on' else 'Desligado'}", "Bluetooth")
-        print(json.dumps({"powered": new_state == "on"}))
+        objects = get_managed_objects()
+        adapter_path, adapter = find_adapter(objects)
+        if not adapter_path:
+            print(json.dumps({"powered": False, "error": "Nenhum adaptador Bluetooth encontrado"}))
+            return
+        want_on = not bool(prop(adapter, "Powered", False))
+        if want_on:
+            subprocess.run(["rfkill", "unblock", "bluetooth"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        busctl_set_prop(adapter_path, "org.bluez.Adapter1", "Powered", "b", "true" if want_on else "false")
+        notify(f"Bluetooth {'Ligado' if want_on else 'Desligado'}", "Bluetooth", quiet=quiet)
+        print(json.dumps({"powered": want_on}))
         return
 
     if cmd == "scan":
-        notify("Buscando dispositivos próximos...", "Bluetooth")
-        subprocess.Popen(["bash", "-c", "bluetoothctl --timeout 10 scan on >/dev/null 2>&1"])
+        objects = get_managed_objects()
+        adapter_path, adapter = find_adapter(objects)
+        if not adapter_path:
+            print(json.dumps({"status": "error", "error": "Nenhum adaptador Bluetooth encontrado"}))
+            return
+        ensure_powered(adapter_path, adapter)
+        notify("Buscando dispositivos próximos...", "Bluetooth", quiet=quiet)
+        # BlueZ encerra StartDiscovery assim que a conexão D-Bus que chamou fecha,
+        # então mantemos a sessão aberta por 10s via bluetoothctl --timeout.
+        subprocess.Popen(
+            ["bash", "-c", "timeout 12 bluetoothctl --timeout 10 scan on </dev/null >/dev/null 2>&1 || true"],
+            start_new_session=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
         print(json.dumps({"status": "scanning"}))
         return
 
-    if cmd == "connect" and len(sys.argv) > 2:
-        mac = sys.argv[2]
-        notify(f"Conectando a {mac}...", "Bluetooth")
-        res = subprocess.run(["bluetoothctl", "connect", mac], capture_output=True, text=True)
-        if "successful" in res.stdout.lower() or res.returncode == 0:
-            notify(f"Conectado com sucesso a {mac}", "Bluetooth")
-            print(json.dumps({"success": True}))
-        else:
-            notify(f"Falha ao conectar: {res.stdout.strip()[:60]}", "Erro Bluetooth")
-            print(json.dumps({"success": False, "error": res.stdout.strip()}))
+    if cmd in ("connect", "pair") and len(args) > 1:
+        print(json.dumps(do_connect(args[1], quiet=quiet), ensure_ascii=False))
         return
 
-    if cmd == "disconnect" and len(sys.argv) > 2:
-        mac = sys.argv[2]
-        subprocess.run(["bluetoothctl", "disconnect", mac], check=False)
-        notify(f"Desconectado de {mac}", "Bluetooth")
-        print(json.dumps({"success": True}))
+    if cmd == "disconnect" and len(args) > 1:
+        print(json.dumps(do_disconnect(args[1], quiet=quiet), ensure_ascii=False))
         return
 
-    if cmd == "pair" and len(sys.argv) > 2:
-        mac = sys.argv[2]
-        notify(f"Pareando com {mac}...", "Bluetooth")
-        subprocess.run(["bluetoothctl", "trust", mac], check=False)
-        res = subprocess.run(["bluetoothctl", "pair", mac], capture_output=True, text=True)
-        print(json.dumps({"output": res.stdout}))
-        return
-
-    if cmd == "remove" and len(sys.argv) > 2:
-        mac = sys.argv[2]
-        subprocess.run(["bluetoothctl", "remove", mac], check=False)
-        notify(f"Dispositivo {mac} esquecido", "Bluetooth")
-        print(json.dumps({"success": True}))
+    if cmd == "remove" and len(args) > 1:
+        print(json.dumps(do_remove(args[1], quiet=quiet), ensure_ascii=False))
         return
 
     print("Uso: rice-bluetooth [status|toggle-power|scan|connect <MAC>|disconnect <MAC>|pair <MAC>|remove <MAC>]")
+
 
 if __name__ == "__main__":
     main()

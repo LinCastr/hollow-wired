@@ -42,11 +42,79 @@ Item {
     readonly property var bt: Bluetooth.defaultAdapter
     readonly property var btDevs: bt ? bt.devices.values.slice().sort((a, b) =>
         (b.connected - a.connected) || (b.paired - a.paired) || (a.name || "").localeCompare(b.name || "")) : []
-    readonly property var btDev: btDevs.find(d => d.connected) || null
+    property string btSelectedMac: ""
+    property string btBusyMac: ""
+    property string btBusyName: ""
+    readonly property var btDev: {
+        if (btSelectedMac !== "") {
+            const sel = btDevs.find(d => d.address === btSelectedMac && d.connected);
+            if (sel) return sel;
+        }
+        return btDevs.find(d => d.connected) || null;
+    }
     function btIcon(d) {
         const i = (d && d.icon) || "";
         return i.includes("headset") || i.includes("headphone") || i.includes("audio") ? Theme.icons.headphones
              : Theme.icons.bt;
+    }
+    function connectBt(d) {
+        if (!d) return;
+        if (d.connected) {
+            pg.btSelectedMac = d.address;
+            pg.orbitMode = false;
+            pg.status = "";
+            return;
+        }
+        if (btActionProc.running) return;
+        if (pg.bt) pg.bt.discovering = false;
+        pg.btBusyMac = d.address;
+        pg.btBusyName = d.name || d.address;
+        pg.status = Theme.t("wifi.connecting", "conectando…");
+        btActionProc.action = "connect";
+        btActionProc.targetMac = d.address;
+        btActionProc.command = ["rice-bluetooth", "connect", "--quiet", d.address];
+        btActionProc.running = true;
+    }
+    function runBtAction(action, mac) {
+        if (btActionProc.running || !mac) return;
+        pg.btBusyMac = mac;
+        btActionProc.action = action;
+        btActionProc.targetMac = mac;
+        btActionProc.command = ["rice-bluetooth", action, "--quiet", mac];
+        btActionProc.running = true;
+    }
+    Process {
+        id: btActionProc
+        property string action: ""
+        property string targetMac: ""
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let res = null;
+                try { res = JSON.parse(text); } catch (e) {}
+                const act = btActionProc.action;
+                const mac = btActionProc.targetMac;
+                pg.btBusyMac = "";
+                pg.btBusyName = "";
+                if (res && res.success) {
+                    pg.status = "";
+                    if (act === "connect") {
+                        pg.btSelectedMac = mac;
+                        pg.orbitMode = false;
+                    } else if (pg.btSelectedMac === mac) {
+                        pg.btSelectedMac = "";
+                    }
+                } else {
+                    pg.status = (res && res.error) ? res.error : Theme.t("wifi.failed", "Não foi possível conectar");
+                }
+            }
+        }
+        onExited: code => {
+            if (code !== 0 && pg.btBusyMac !== "") {
+                pg.btBusyMac = "";
+                pg.btBusyName = "";
+                pg.status = Theme.t("wifi.failed", "Não foi possível conectar");
+            }
+        }
     }
 
     // ---------- estado da página ----------
@@ -119,6 +187,8 @@ Item {
             }
             Text {
                 visible: pg.status !== ""
+                Layout.maximumWidth: 230
+                elide: Text.ElideRight
                 text: pg.status
                 font.family: Theme.fontFamily
                 font.pixelSize: 11
@@ -151,10 +221,14 @@ Item {
                 : (!pg.powered ? Theme.icons.btOff : pg.btDev ? pg.btIcon(pg.btDev) : Theme.icons.bt)
             centerTitle: pg.mode === "wifi"
                 ? (!pg.powered ? Theme.t("cc.off", "Desligado") : pg.activeNet ? pg.activeNet.name : Theme.t("cc.not_connected", "Sem conexão"))
-                : (!pg.powered ? Theme.t("cc.off", "Desligado") : pg.btDev ? (pg.btDev.name || pg.btDev.address) : Theme.t("cc.not_connected", "Sem conexão"))
+                : (!pg.powered ? Theme.t("cc.off", "Desligado")
+                   : pg.btBusyName !== "" ? pg.btBusyName
+                   : pg.btDev ? (pg.btDev.name || pg.btDev.address) : Theme.t("cc.not_connected", "Sem conexão"))
             centerSub: !pg.powered ? Theme.t("conn.tap_on", "clique para ligar")
                 : (pg.mode === "wifi" ? (pg.activeNet ? Theme.t("cc.connected", "conectado") : "")
-                                      : (pg.btDev ? Theme.t("cc.connected", "conectado") : (pg.bt && pg.bt.discovering ? Theme.t("conn.searching", "procurando…") : Theme.t("conn.tap_scan", "clique para buscar"))))
+                                      : (pg.btBusyMac !== "" ? Theme.t("wifi.connecting", "conectando…")
+                                         : pg.btDev ? Theme.t("cc.connected", "conectado")
+                                         : (pg.bt && pg.bt.discovering ? Theme.t("conn.searching", "procurando…") : Theme.t("conn.tap_scan", "clique para buscar"))))
             readonly property bool connected: pg.mode === "wifi" ? pg.activeNet !== null : pg.btDev !== null
             orbitHint: (pg.mode === "wifi" ? Theme.t("conn.wifi_pick", "Clique numa rede para conectar") : Theme.t("conn.bt_pick", "Clique num aparelho para conectar"))
                 + (connected ? " · " + Theme.t("conn.center_back", "no centro para voltar")
@@ -196,9 +270,11 @@ Item {
                             label: n.name
                         }));
                 return pg.btDevs.filter(d => d.name || d.paired).slice(0, 14).map(d => ({
-                    key: d.address, strong: d.connected || d.paired,
+                    key: d.address,
+                    strong: d.connected || d.paired,
+                    busy: pg.btBusyMac === d.address || d.state === BluetoothDeviceState.Connecting,
                     icon: d.connected ? Theme.icons.check : pg.btIcon(d),
-                    label: d.name || d.address
+                    label: (pg.btBusyMac === d.address ? "… " : "") + (d.name || d.address)
                 }));
             }
 
@@ -221,9 +297,9 @@ Item {
                     pg.status = "";
                 } else if (key === "disconnect") {
                     if (pg.mode === "wifi" && pg.activeNet) pg.activeNet.disconnect();
-                    else if (pg.btDev) pg.btDev.disconnect();
+                    else if (pg.btDev) pg.runBtAction("disconnect", pg.btDev.address);
                 } else if (key === "forget" && pg.btDev) {
-                    pg.btDev.forget();
+                    pg.runBtAction("remove", pg.btDev.address);
                 }
             }
             onOrbitClicked: key => {
@@ -232,11 +308,7 @@ Item {
                     if (n) pg.connectNet(n);
                 } else {
                     const d = pg.btDevs.find(x => x.address === key);
-                    if (!d) return;
-                    if (d.connected) { pg.orbitMode = false; return; }
-                    if (d.paired) d.connect(); else d.pair();
-                    pg.orbitMode = false;
-                    if (pg.bt) pg.bt.discovering = false;
+                    if (d) pg.connectBt(d);
                 }
             }
         }

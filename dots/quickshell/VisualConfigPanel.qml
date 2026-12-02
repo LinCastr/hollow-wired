@@ -1224,6 +1224,20 @@ PanelWindow {
         }
     }
 
+    property string btBusyMac: ""
+    property int btScanTicks: 0
+
+    function runBtCmd(action, mac, devName) {
+        if (btActionProc.running) return;
+        win.btBusyMac = mac || "";
+        btActionProc.action = action;
+        btActionProc.targetName = devName || mac || "";
+        const cmd = ["rice-bluetooth", action, "--quiet"];
+        if (mac) cmd.push(mac);
+        btActionProc.command = cmd;
+        btActionProc.running = true;
+    }
+
     Process {
         id: loadBtProc
         command: ["rice-bluetooth", "status"]
@@ -1233,6 +1247,46 @@ PanelWindow {
                     win.btData = JSON.parse(text);
                 } catch (e) {}
             }
+        }
+    }
+
+    Process {
+        id: btActionProc
+        property string action: ""
+        property string targetName: ""
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let res = null;
+                try { res = JSON.parse(text); } catch (e) {}
+                const act = btActionProc.action;
+                const label = (res && res.name) ? res.name : btActionProc.targetName;
+                win.btBusyMac = "";
+                if (act === "connect") {
+                    if (res && res.success) showToast(Theme.t("bt.connected_toast", "Conectado a ") + label);
+                    else showToast((res && res.error) ? (label + ": " + res.error) : Theme.t("wifi.failed", "Não foi possível conectar"));
+                } else if (act === "disconnect") {
+                    if (res && res.success) showToast(Theme.t("bt.disconnected_toast", "Desconectado de ") + label);
+                    else if (res && res.error) showToast(res.error);
+                } else if (act === "remove") {
+                    if (res && res.success) showToast(Theme.t("bt.removed_toast", "Dispositivo esquecido: ") + label);
+                }
+                if (!loadBtProc.running) loadBtProc.running = true;
+            }
+        }
+        onExited: {
+            if (win.btBusyMac !== "") win.btBusyMac = "";
+            if (!loadBtProc.running) loadBtProc.running = true;
+        }
+    }
+
+    Timer {
+        id: btScanRefreshTimer
+        interval: 2500
+        repeat: true
+        onTriggered: {
+            if (!loadBtProc.running) loadBtProc.running = true;
+            win.btScanTicks--;
+            if (win.btScanTicks <= 0) stop();
         }
     }
 
@@ -6977,8 +7031,10 @@ PanelWindow {
                                         icon: Theme.icons.refresh
                                         text: Theme.t("bt.scan_btn", "Escanear")
                                         onClicked: {
-                                            Quickshell.execDetached(["rice-bluetooth", "scan"]);
+                                            Quickshell.execDetached(["rice-bluetooth", "scan", "--quiet"]);
                                             showToast(Theme.t("toast.scanning_bt", "Buscando dispositivos próximos..."));
+                                            win.btScanTicks = 5;
+                                            btScanRefreshTimer.restart();
                                         }
                                     }
                                 }
@@ -7025,10 +7081,7 @@ PanelWindow {
 
                                         SwitchToggle {
                                             checked: win.btData && win.btData.powered
-                                            onToggled: {
-                                                Quickshell.execDetached(["rice-bluetooth", "toggle-power"]);
-                                                loadBtProc.running = true;
-                                            }
+                                            onToggled: win.runBtCmd("toggle-power", "", "")
                                         }
                                     }
                                 }
@@ -7047,12 +7100,21 @@ PanelWindow {
                                         delegate: Rectangle {
                                             id: btDevCard
                                             required property var modelData
+                                            readonly property bool isBusy: win.btBusyMac === btDevCard.modelData.mac
                                             Layout.fillWidth: true
                                             implicitHeight: 64
                                             radius: 12
-                                            color: btDevCard.modelData.connected ? Theme.tileHigh : Theme.tile
-                                            border.width: btDevCard.modelData.connected ? 1.5 : 1
-                                            border.color: btDevCard.modelData.connected ? Theme.primary : Theme.withAlpha(Theme.outline, 0.2)
+                                            color: (btDevCard.modelData.connected || btDevCard.isBusy || btCardArea.containsMouse) ? Theme.tileHigh : Theme.tile
+                                            border.width: (btDevCard.modelData.connected || btDevCard.isBusy) ? 1.5 : 1
+                                            border.color: (btDevCard.modelData.connected || btDevCard.isBusy) ? Theme.primary : Theme.withAlpha(Theme.outline, 0.2)
+
+                                            MouseArea {
+                                                id: btCardArea
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: win.runBtCmd(btDevCard.modelData.connected ? "disconnect" : "connect", btDevCard.modelData.mac, btDevCard.modelData.name)
+                                            }
 
                                             RowLayout {
                                                 anchors.fill: parent
@@ -7133,16 +7195,11 @@ PanelWindow {
 
                                                 ActionBtn {
                                                     icon: btDevCard.modelData.connected ? Theme.icons.close : Theme.icons.btConnected
-                                                    text: btDevCard.modelData.connected ? Theme.t("bt.disconnect", "Desconectar") : "Conectar"
-                                                    primary: false
-                                                    onClicked: {
-                                                        if (btDevCard.modelData.connected) {
-                                                            Quickshell.execDetached(["rice-bluetooth", "disconnect", btDevCard.modelData.mac]);
-                                                        } else {
-                                                            Quickshell.execDetached(["rice-bluetooth", "connect", btDevCard.modelData.mac]);
-                                                        }
-                                                        loadBtProc.running = true;
-                                                    }
+                                                    text: btDevCard.isBusy
+                                                        ? (btDevCard.modelData.connected ? Theme.t("bt.disconnecting", "Desconectando…") : Theme.t("wifi.connecting", "Conectando…"))
+                                                        : (btDevCard.modelData.connected ? Theme.t("bt.disconnect", "Desconectar") : Theme.t("bt.connect", "Conectar"))
+                                                    primary: btDevCard.isBusy
+                                                    onClicked: win.runBtCmd(btDevCard.modelData.connected ? "disconnect" : "connect", btDevCard.modelData.mac, btDevCard.modelData.name)
                                                 }
 
                                                 Rectangle {
@@ -7162,10 +7219,7 @@ PanelWindow {
                                                         anchors.fill: parent
                                                         hoverEnabled: true
                                                         cursorShape: Qt.PointingHandCursor
-                                                        onClicked: {
-                                                            Quickshell.execDetached(["rice-bluetooth", "remove", btDevCard.modelData.mac]);
-                                                            loadBtProc.running = true;
-                                                        }
+                                                        onClicked: win.runBtCmd("remove", btDevCard.modelData.mac, btDevCard.modelData.name)
                                                     }
                                                 }
                                             }

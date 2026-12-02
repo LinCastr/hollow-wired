@@ -336,6 +336,17 @@ PanelWindow {
     readonly property var btDevices: btAdapter ? btAdapter.devices.values.filter(d => d.paired || d.connected)
         .sort((a, b) => (b.connected - a.connected) || (a.name || "").localeCompare(b.name || "")) : []
     readonly property var btConnected: btDevices.find(d => d.connected) || null
+    property string btBusyMac: ""
+    Process {
+        id: btPopAction
+        onExited: bar.btBusyMac = ""
+    }
+    function toggleBtDevice(dev) {
+        if (!dev || btPopAction.running) return;
+        bar.btBusyMac = dev.address;
+        btPopAction.command = ["rice-bluetooth", dev.connected ? "disconnect" : "connect", dev.address];
+        btPopAction.running = true;
+    }
 
     // ================= componentes =================
     component BarText: Text {
@@ -1736,10 +1747,11 @@ PanelWindow {
                             required property var modelData
                             icon: modelData.connected ? Theme.icons.btConnected : Theme.icons.bt
                             label: modelData.name || modelData.address
-                            detail: modelData.state === BluetoothDeviceState.Connecting ? Theme.t("wifi.connecting", "conectando…")
+                            detail: (bar.btBusyMac === modelData.address || modelData.state === BluetoothDeviceState.Connecting)
+                                ? Theme.t("wifi.connecting", "conectando…")
                                 : modelData.connected ? (modelData.batteryAvailable ? Math.round(modelData.battery * 100) + "%" : Theme.t("cc.connected", "conectado")) : ""
                             selected: modelData.connected
-                            onActivated: modelData.connected ? modelData.disconnect() : modelData.connect()
+                            onActivated: bar.toggleBtDevice(modelData)
                         }
                     }
                     PopAction {

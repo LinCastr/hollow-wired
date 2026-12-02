@@ -52,9 +52,10 @@ Item {
     onNodesChanged: if (!orbitMode) introAnim.restart()
     onOrbitModeChanged: introAnim.restart()
 
-    // Giro lento da órbita e do anel.
+    // Giro lento da órbita e do anel (pausa ao passar o mouse num item para facilitar o clique).
+    property int orbitHoverCount: 0
     property real spin: 0
-    NumberAnimation on spin { from: 0; to: 360; duration: 90000; loops: Animation.Infinite; running: rh.visible }
+    NumberAnimation on spin { from: 0; to: 360; duration: 90000; loops: Animation.Infinite; running: rh.visible && rh.orbitHoverCount === 0 }
 
     // ---------- anéis ----------
     Repeater {
@@ -270,7 +271,11 @@ Item {
             Rectangle {
                 anchors.fill: parent
                 radius: 8
-                color: oArea.containsMouse ? Theme.tileHigh : (oi.modelData.strong ? Theme.withAlpha(Theme.primary, 0.22) : "transparent")
+                color: oi.modelData.busy ? Theme.withAlpha(Theme.primary, 0.34)
+                     : oArea.containsMouse ? Theme.tileHigh
+                     : (oi.modelData.strong ? Theme.withAlpha(Theme.primary, 0.22) : "transparent")
+                border.width: oi.modelData.busy ? 1 : 0
+                border.color: Theme.primary
                 Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
             }
             RowLayout {
@@ -281,13 +286,13 @@ Item {
                     text: oi.modelData.icon
                     font.family: Theme.iconFontFamily
                     font.pixelSize: 12
-                    color: oi.modelData.strong ? Theme.primary : Theme.subtext
+                    color: (oi.modelData.busy || oi.modelData.strong) ? Theme.primary : Theme.subtext
                 }
                 Text {
                     text: oi.modelData.label
                     font.family: Theme.fontFamily
                     font.pixelSize: 11
-                    color: oArea.containsMouse ? Theme.textColor : Theme.withAlpha(Theme.textColor, 0.85)
+                    color: (oi.modelData.busy || oArea.containsMouse) ? Theme.textColor : Theme.withAlpha(Theme.textColor, 0.85)
                     elide: Text.ElideRight
                     Layout.maximumWidth: 130
                 }
@@ -297,6 +302,8 @@ Item {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
+                onContainsMouseChanged: rh.orbitHoverCount = Math.max(0, rh.orbitHoverCount + (containsMouse ? 1 : -1))
+                Component.onDestruction: if (containsMouse) rh.orbitHoverCount = Math.max(0, rh.orbitHoverCount - 1)
                 onClicked: rh.orbitClicked(oi.modelData.key)
             }
         }

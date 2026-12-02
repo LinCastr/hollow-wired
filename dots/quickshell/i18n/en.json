@@ -2322,5 +2322,9 @@
   "wsmove.win_many": "%1 windows",
   "wsmove.preview_move": "Move window → %1",
   "wsmove.preview_merge": "Move window → %1 (merges with %2)",
-  "wsmove.hint": "1–9, 0: send right away  ·  ↑↓ / Tab: switch screen  ·  ←→ + Enter: pick  ·  Esc: close"
+  "wsmove.hint": "1–9, 0: send right away  ·  ↑↓ / Tab: switch screen  ·  ←→ + Enter: pick  ·  Esc: close",
+  "bt.disconnecting": "Disconnecting…",
+  "bt.connected_toast": "Connected to ",
+  "bt.disconnected_toast": "Disconnected from ",
+  "bt.removed_toast": "Device forgotten: "
 }
